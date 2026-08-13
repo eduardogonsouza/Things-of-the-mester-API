@@ -10,7 +10,7 @@ export interface AuthContext {
   email: string | null;
   accessToken: string;
   aal: AssuranceLevel;
-  /** Cliente ja escopado ao usuario: todas as consultas passam pela RLS. */
+
   supabase: SupabaseClient;
 }
 
@@ -24,13 +24,6 @@ interface SupabaseJwtClaims {
   aal?: unknown;
 }
 
-/**
- * Le as claims do JWT sem verificar assinatura.
- *
- * A autenticidade e conferida separadamente por `auth.getUser()`, que valida
- * assinatura e expiracao no servidor do Supabase. Esta funcao existe apenas
- * porque `getUser()` nao devolve o nivel de garantia (`aal`) da sessao.
- */
 function readAssuranceLevel(token: string): AssuranceLevel | null {
   const payload = token.split(".")[1];
   if (!payload) return null;
@@ -62,13 +55,6 @@ function readBearerToken(request: FastifyRequest): string {
   return token;
 }
 
-/**
- * Cria um preHandler que valida o JWT e exige o nivel de garantia informado.
- *
- * Praticamente todos os dados do usuario exigem `aal2`: uma sessao `aal1` foi
- * criada com a senha interna do backend e ainda nao provou posse do
- * autenticador, entao nao pode acessar campanhas, mesas nem biblioteca.
- */
 export function requireAuth(minimumAal: AssuranceLevel = "aal2") {
   return async function authGuard(
     request: FastifyRequest,
@@ -102,7 +88,6 @@ export function requireAuth(minimumAal: AssuranceLevel = "aal2") {
   };
 }
 
-/** Recupera o contexto autenticado dentro de uma rota protegida. */
 export function authContext(request: FastifyRequest): AuthContext {
   if (!request.auth) {
     throw unauthorized();

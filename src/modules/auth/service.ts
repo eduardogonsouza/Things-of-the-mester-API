@@ -13,10 +13,6 @@ import {
   hashRecoveryCodes,
 } from "./credentials.js";
 
-/**
- * Mensagem unica para qualquer falha de login. Distinguir "e-mail nao existe"
- * de "codigo incorreto" permitiria enumerar contas cadastradas.
- */
 const GENERIC_AUTH_FAILURE =
   "Nao foi possivel autenticar. Confira o e-mail e o codigo do autenticador.";
 
@@ -56,13 +52,6 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/**
- * Garante duracao minima na resposta.
- *
- * Um e-mail desconhecido custa uma consulta; um e-mail real custa consulta,
- * decifragem, login e verificacao TOTP. Sem esse piso, a diferenca de tempo
- * revelaria quais contas existem.
- */
 export async function withConstantTime<T>(fn: () => Promise<T>): Promise<T> {
   const startedAt = Date.now();
   try {
@@ -119,10 +108,6 @@ async function loadCredentials(
   return data;
 }
 
-/**
- * Abre uma sessao AAL1 usando a senha interna. Devolve `null` quando a conta
- * nao existe, para que o chamador decida a resposta generica adequada.
- */
 async function openAal1Session(email: string): Promise<Aal1Session | null> {
   const admin = createAdminClient();
 
@@ -136,7 +121,7 @@ async function openAal1Session(email: string): Promise<Aal1Session | null> {
   try {
     password = decryptSecret(credentials.encrypted_password);
   } catch {
-    // Acontece se CREDENTIAL_ENCRYPTION_KEY mudou. Nenhuma conta abre mais.
+
     throw new AppError(
       500,
       "credential_key_mismatch",
@@ -158,9 +143,8 @@ async function openAal1Session(email: string): Promise<Aal1Session | null> {
 async function enrollTotp(client: SupabaseClient): Promise<TotpEnrollment> {
   const { data, error } = await client.auth.mfa.enroll({
     factorType: "totp",
-    // O Supabase exige nome unico por usuario; o carimbo evita colisao ao
-    // reinscrever depois de uma recuperacao.
-    friendlyName: `mester-${Date.now()}`,
+
+friendlyName: `mester-${Date.now()}`,
   });
 
   if (error || !data) {
@@ -175,12 +159,6 @@ async function enrollTotp(client: SupabaseClient): Promise<TotpEnrollment> {
   };
 }
 
-/**
- * Cria a conta a partir do e-mail e devolve o QR Code do autenticador.
- *
- * O fator TOTP nasce como nao verificado: a conta so fica utilizavel depois de
- * `verifyTotp`, que confirma que o usuario realmente registrou o segredo.
- */
 export async function registerAccount(email: string): Promise<RegisterResult> {
   const admin = createAdminClient();
 
@@ -192,7 +170,7 @@ export async function registerAccount(email: string): Promise<RegisterResult> {
   const created = await admin.auth.admin.createUser({
     email,
     password,
-    // Sem envio de e-mail: a confirmacao e marcada diretamente.
+
     email_confirm: true,
   });
 
@@ -223,18 +201,12 @@ export async function registerAccount(email: string): Promise<RegisterResult> {
     const enrollment = await enrollTotp(client);
     return { userId, recoveryCodes, ...enrollment };
   } catch (error) {
-    // Desfaz a conta parcial para que o e-mail continue disponivel.
-    // A exclusao em cascata remove user_credentials junto.
-    await admin.auth.admin.deleteUser(userId).catch(() => undefined);
+
+await admin.auth.admin.deleteUser(userId).catch(() => undefined);
     throw error;
   }
 }
 
-/**
- * Primeira etapa do login. Responde sempre com o mesmo formato, exista a conta
- * ou nao: um `factorId` aleatorio para e-mails desconhecidos leva o fluxo ate a
- * tela de codigo, onde a falha e generica.
- */
 export async function beginLogin(email: string): Promise<{ factorId: string }> {
   const admin = createAdminClient();
 
@@ -247,13 +219,6 @@ export async function beginLogin(email: string): Promise<{ factorId: string }> {
   return { factorId: factorId ?? randomUUID() };
 }
 
-/**
- * Segunda etapa do login: valida o codigo TOTP e devolve a sessao AAL2.
- *
- * A sessao AAL1 intermediaria nunca sai do backend; o frontend so recebe
- * tokens depois que a posse do autenticador foi comprovada. Serve tanto para
- * ativar o fator recem-criado quanto para os logins seguintes.
- */
 export async function verifyTotp(
   email: string,
   code: string,
@@ -282,20 +247,13 @@ export async function verifyTotp(
   return {
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
-    // A verificacao de MFA devolve apenas a duracao; o instante absoluto
-    // poupa o frontend de recalcular o vencimento a cada checagem.
-    expiresAt: Math.floor(Date.now() / 1000) + data.expires_in,
+
+expiresAt: Math.floor(Date.now() / 1000) + data.expires_in,
     tokenType: data.token_type,
     userId: opened.userId,
   };
 }
 
-/**
- * Troca o autenticador usando um codigo de recuperacao.
- *
- * O codigo e consumido mesmo em caso de sucesso parcial, entao cada codigo
- * vale uma unica troca. O fator antigo e removido antes da nova inscricao.
- */
 export async function recoverMfa(
   email: string,
   recoveryCode: string,

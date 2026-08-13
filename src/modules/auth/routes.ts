@@ -18,19 +18,14 @@ import {
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
 
-  // Limite mais apertado que o global: sao as rotas expostas sem autenticacao.
-  const authRateLimit = {
+const authRateLimit = {
     rateLimit: {
       max: env.AUTH_RATE_LIMIT_MAX,
       timeWindow: env.AUTH_RATE_LIMIT_WINDOW_MS,
     },
   };
 
-  /**
-   * Cadastro. Devolve o QR Code e os codigos de recuperacao uma unica vez:
-   * os codigos so existem em texto claro nesta resposta.
-   */
-  routes.post(
+routes.post(
     "/register",
     { schema: { body: registerBodySchema }, config: authRateLimit },
     async (request, reply) => {
@@ -47,11 +42,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Primeira etapa do login. Responde 200 mesmo para e-mail desconhecido,
-   * com tempo constante, para nao permitir enumeracao de contas.
-   */
-  routes.post(
+routes.post(
     "/login",
     { schema: { body: loginBodySchema }, config: authRateLimit },
     async (request, reply) => {
@@ -60,11 +51,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Segunda etapa: valida o codigo do autenticador e devolve a sessao AAL2.
-   * Serve tanto para ativar um fator recem-criado quanto para logins seguintes.
-   */
-  routes.post(
+routes.post(
     "/verify-totp",
     { schema: { body: verifyTotpBodySchema }, config: authRateLimit },
     async (request, reply) => {
@@ -75,8 +62,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /** Troca o autenticador consumindo um codigo de recuperacao. */
-  routes.post(
+routes.post(
     "/recover-mfa",
     { schema: { body: recoverMfaBodySchema }, config: authRateLimit },
     async (request, reply) => {

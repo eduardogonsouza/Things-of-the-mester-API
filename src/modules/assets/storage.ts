@@ -2,10 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../../config.js";
 import { badRequest, upstreamFailure } from "../../shared/errors.js";
 
-/**
- * Tipos aceitos, alinhados ao que o editor ja valida em `files.ts`.
- * Aceitar aqui algo que o frontend recusa criaria assets impossiveis de exibir.
- */
 const IMAGE_EXTENSIONS = new Map<string, string>([
   ["image/png", "png"],
   ["image/jpeg", "jpg"],
@@ -23,7 +19,6 @@ export function assertSupportedImage(contentType: string): string {
   return extension;
 }
 
-/** `{owner_id}/{asset_id}.{ext}` mantem os arquivos de cada conta isolados por prefixo. */
 export function buildStoragePath(
   ownerId: string,
   assetId: string,
@@ -96,22 +91,17 @@ export async function createSignedUrls(
   return resolved;
 }
 
-/**
- * Remove todos os arquivos da conta. Usado na exclusao de conta, onde a
- * cascata do banco apaga as linhas mas nao toca no Storage.
- */
 export async function purgeOwnerObjects(
   admin: SupabaseClient,
   ownerId: string,
 ): Promise<void> {
   const bucket = admin.storage.from(env.SUPABASE_STORAGE_BUCKET);
   const pageSize = 100;
-  // Teto de seguranca: cada volta apaga uma pagina, entao isso cobre 100k
-  // arquivos e ainda impede laco infinito se uma remocao falhar em silencio.
-  const maxPages = 1_000;
+
+const maxPages = 1_000;
 
   for (let page = 0; page < maxPages; page += 1) {
-    // A lista sempre comeca do inicio porque a pagina anterior ja foi apagada.
+
     const { data, error } = await bucket.list(ownerId, {
       limit: pageSize,
       offset: 0,

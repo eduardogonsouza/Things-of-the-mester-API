@@ -62,15 +62,7 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Exclusao da conta.
-   *
-   * Exige o codigo do autenticador no momento da acao, e nao apenas uma sessao
-   * AAL2 aberta ha horas. A ordem importa: os arquivos do Storage saem antes,
-   * porque a cascata do banco apaga as linhas de `assets` e depois nao haveria
-   * como descobrir quais objetos ficaram orfaos.
-   */
-  routes.delete(
+routes.delete(
     "/profile",
     { schema: { body: deleteProfileBodySchema }, preHandler: guard },
     async (request, reply) => {

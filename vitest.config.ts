@@ -2,9 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // `config.ts` valida o ambiente na importacao e falha sem estas variaveis.
-    // Os valores sao sinteticos: nenhum teste desta suite acessa a rede.
-    env: {
+
+env: {
       NODE_ENV: "test",
       SUPABASE_URL: "https://exemplo.supabase.co",
       SUPABASE_ANON_KEY: "chave-anon-de-teste",

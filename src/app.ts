@@ -20,7 +20,7 @@ import { errorHandler } from "./shared/errors.js";
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: env.LOG_LEVEL },
-    // Vale para corpos JSON: o maior deles e o snapshot de uma mesa.
+
     bodyLimit: env.MAX_SNAPSHOT_BYTES,
     trustProxy: true,
   });

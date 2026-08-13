@@ -18,9 +18,8 @@ const TOKEN_COLUMNS =
 const OBJECT_COLUMNS =
   "id,owner_id,name,default_width,default_height,default_layer,lock_aspect_ratio,image_asset_id,created_at,updated_at";
 
-/** Igual ao limite de normalizacao do editor: 1.000 itens por biblioteca. */
 const LIBRARY_ITEM_LIMIT = 1000;
-/** Igual ao limite do editor: 9 variantes por token. */
+
 const TOKEN_VARIANT_LIMIT = 9;
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
@@ -28,8 +27,6 @@ const hexColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor no formato #rrggbb.");
 
-// Faixas identicas as de FORMATO-DOS-DADOS.md, para que um item criado pela
-// API nunca seja rejeitado pela normalizacao do editor.
 const createTokenItemSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().trim().min(1).max(160),
@@ -72,17 +69,6 @@ const updateObjectItemSchema = createObjectItemSchema
     message: "Informe ao menos um campo para atualizar.",
   });
 
-/**
- * Recusa a insercao quando a biblioteca ja atingiu o teto.
- *
- * A verificacao nao e atomica: duas criacoes simultaneas podem passar juntas
- * no limite exato. O objetivo e conter crescimento indefinido da cota, nao
- * garantir um corte preciso.
- *
- * Falha na contagem deixa a insercao seguir: barrar o usuario por causa de um
- * erro transitorio seria pior que aceitar um item alem do limite, e a propria
- * insercao logo a seguir revelaria um problema real de banco.
- */
 async function assertLibraryCapacity(
   supabase: SupabaseClient,
   table: string,
@@ -104,9 +90,7 @@ export async function libraryRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const guard = requireAuth("aal2");
 
-  // ---------------------------------------------------------------- tokens
-
-  routes.get("/library/tokens", { preHandler: guard }, async (request, reply) => {
+routes.get("/library/tokens", { preHandler: guard }, async (request, reply) => {
     const { supabase } = authContext(request);
 
     const rows = unwrapList(
@@ -225,9 +209,7 @@ export async function libraryRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // --------------------------------------------------------------- objetos
-
-  routes.get(
+routes.get(
     "/library/objects",
     { preHandler: guard },
     async (request, reply) => {

@@ -12,9 +12,8 @@ const CAMPAIGN_COLUMNS =
 const idParamsSchema = z.object({ id: z.string().uuid() });
 
 const createCampaignBodySchema = z.object({
-  // O id opcional preserva o identificador local ao subir uma campanha do
-  // modo convidado, evitando reescrever as referencias internas.
-  id: z.string().uuid().optional(),
+
+id: z.string().uuid().optional(),
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).nullable().optional(),
 });
@@ -120,11 +119,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * A exclusao leva junto as mesas da campanha por cascata no banco. As
-   * imagens permanecem na biblioteca da conta, que nao pertence a campanha.
-   */
-  routes.delete(
+routes.delete(
     "/campaigns/:id",
     { schema: { params: idParamsSchema }, preHandler: guard },
     async (request, reply) => {

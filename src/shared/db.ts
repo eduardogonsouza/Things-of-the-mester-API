@@ -13,14 +13,6 @@ interface PostgrestResult<T> {
   error: PostgrestError | null;
 }
 
-/**
- * Traduz um erro do PostgREST/Postgres para um `AppError` com mensagem segura.
- *
- * A RLS aparece aqui como violacao de policy (`42501`) ou como ausencia de
- * linhas: quando o usuario nao e dono do recurso, o banco simplesmente nao o
- * devolve. Nos dois casos a resposta e deliberadamente generica para nao
- * revelar a existencia de recursos de outra conta.
- */
 export function translateDbError(error: PostgrestError, subject: string): AppError {
   switch (error.code) {
     case "23505":
@@ -38,7 +30,6 @@ export function translateDbError(error: PostgrestError, subject: string): AppErr
   }
 }
 
-/** Devolve os dados ou converte o erro. Use quando a ausencia de linha e valida. */
 export function unwrap<T>(result: PostgrestResult<T>, subject: string): T | null {
   if (result.error) {
     throw translateDbError(result.error, subject);
@@ -46,7 +37,6 @@ export function unwrap<T>(result: PostgrestResult<T>, subject: string): T | null
   return result.data;
 }
 
-/** Igual a `unwrap`, mas trata ausencia de linha como 404. */
 export function unwrapRequired<T>(
   result: PostgrestResult<T>,
   subject: string,
@@ -58,7 +48,6 @@ export function unwrapRequired<T>(
   return data;
 }
 
-/** Devolve lista vazia quando nao ha linhas. */
 export function unwrapList<T>(
   result: PostgrestResult<T[]>,
   subject: string,

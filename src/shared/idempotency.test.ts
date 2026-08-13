@@ -40,9 +40,8 @@ describe("hash da requisicao", () => {
   });
 
   it("separa escopos diferentes", () => {
-    // A mesma chave reutilizada em outra rota nao pode devolver o resultado
-    // gravado pela primeira.
-    expect(hashRequest("escopo:um", { id: 1 })).not.toBe(
+
+expect(hashRequest("escopo:um", { id: 1 })).not.toBe(
       hashRequest("escopo:dois", { id: 1 }),
     );
   });

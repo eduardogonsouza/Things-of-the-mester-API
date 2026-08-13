@@ -22,11 +22,6 @@ const updateTabletopBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
 });
 
-/**
- * Confirma que a campanha pertence ao usuario antes de criar uma mesa dentro
- * dela. A RLS ja bloqueia o caso, mas sem esta checagem o erro chegaria ao
- * cliente como violacao de policy em vez de 404.
- */
 export async function assertCampaignOwned(
   supabase: SupabaseClient,
   campaignId: string,
@@ -99,8 +94,7 @@ export async function tabletopRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /** Metadados da mesa, sem o snapshot: a lista nao deve carregar o documento. */
-  routes.get(
+routes.get(
     "/tabletops/:id",
     { schema: { params: idParamsSchema }, preHandler: guard },
     async (request, reply) => {

@@ -6,7 +6,6 @@ export const emailSchema = z
   .toLowerCase()
   .pipe(z.string().email("Informe um e-mail valido.").max(255));
 
-/** Codigos TOTP do Supabase tem 6 digitos; espacos digitados sao ignorados. */
 export const totpCodeSchema = z
   .string()
   .transform((value) => value.replace(/\s/g, ""))

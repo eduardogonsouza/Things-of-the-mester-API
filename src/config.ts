@@ -3,7 +3,6 @@ import { z } from "zod";
 
 loadEnvFile();
 
-/** Le uma variavel com valores separados por virgula, ja sem espacos e vazios. */
 const csvList = (fallback: string) =>
   z
     .string()
@@ -31,8 +30,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("user-assets"),
 
-  // 32 bytes em hexadecimal, exigidos pelo AES-256-GCM.
-  CREDENTIAL_ENCRYPTION_KEY: z
+CREDENTIAL_ENCRYPTION_KEY: z
     .string()
     .regex(
       /^[0-9a-fA-F]{64}$/,

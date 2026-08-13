@@ -2,13 +2,6 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 
-/**
- * Testes de borda da aplicacao.
- *
- * Cobrem apenas o que o servidor decide antes de falar com o Supabase:
- * validacao de entrada, autenticacao ausente e formato das respostas de erro.
- * Os fluxos que dependem do banco exigem um projeto Supabase provisionado.
- */
 describe("aplicacao", () => {
   let app: FastifyInstance;
 

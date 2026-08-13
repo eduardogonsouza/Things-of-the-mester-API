@@ -1,5 +1,3 @@
--- Campanha: agrupador de mesas. Nao contem cenas nem tokens, apenas metadados.
-
 create table if not exists public.campaigns (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references public.profiles (id) on delete cascade,

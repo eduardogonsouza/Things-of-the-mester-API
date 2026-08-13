@@ -1,10 +1,3 @@
-/**
- * Fronteira entre o banco (snake_case) e a API (camelCase).
- *
- * O frontend ja usa camelCase em todo o `TabletopDocument`; manter a conversao
- * concentrada aqui evita que cada rota invente o proprio formato.
- */
-
 export type TokenFrame = "circle" | "square" | "none";
 export type ObjectLayer = "below-tokens" | "above-tokens";
 
@@ -209,7 +202,7 @@ export interface AssetDto {
   sizeBytes: number;
   sha256: string;
   createdAt: string;
-  /** URL assinada de leitura, quando solicitada. */
+
   url?: string;
 }
 
@@ -228,7 +221,6 @@ export function toAssetDto(row: AssetRow, url?: string): AssetDto {
   return dto;
 }
 
-/** Sessao devolvida ao frontend apos a verificacao do codigo TOTP. */
 export interface SessionDto {
   accessToken: string;
   refreshToken: string;

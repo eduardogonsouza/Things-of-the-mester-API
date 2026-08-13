@@ -1,13 +1,3 @@
--- Biblioteca global do mestre.
---
--- Diferente das cenas, a biblioteca e relacional: ela pertence a conta e nao a
--- uma mesa, precisa aparecer em todas as campanhas e e consultada e editada
--- item a item. As faixas dos checks acompanham a normalizacao do editor em
--- `model.ts`, para que um item criado pela API nunca seja rejeitado ao abrir.
---
--- As chaves estrangeiras para `assets` sao adicionadas em 006, depois que
--- aquela tabela existe.
-
 create table if not exists public.token_library_items (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references public.profiles (id) on delete cascade,
@@ -21,7 +11,7 @@ create table if not exists public.token_library_items (
   mirror_y boolean not null default false,
   show_label boolean not null default true,
   image_asset_id uuid,
-  -- Ate 9 variantes, igual ao limite das teclas 1..9 no editor.
+
   variant_asset_ids uuid[] not null default '{}'
     check (array_length(variant_asset_ids, 1) is null or array_length(variant_asset_ids, 1) <= 9),
   created_at timestamptz not null default now(),

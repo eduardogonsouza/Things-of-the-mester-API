@@ -13,21 +13,12 @@ import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
 
-/**
- * O backend nao revalida o documento campo a campo.
- *
- * A normalizacao completa vive em `model.ts` no frontend e roda tanto ao salvar
- * quanto ao carregar; duplicar aquelas centenas de regras aqui criaria duas
- * fontes de verdade que divergiriam na primeira mudanca de formato. O que o
- * servidor garante e: tamanho maximo do corpo (`MAX_SNAPSHOT_BYTES`), formato
- * JSON de objeto, versao conhecida, e isolamento por RLS.
- */
 const snapshotSchema = z
   .object({ version: z.union([z.literal(1), z.literal(2)]) })
   .passthrough();
 
 const putSnapshotBodySchema = z.object({
-  /** Revisao que o cliente acredita ser a atual. Zero para a primeira gravacao. */
+
   expectedRevision: z.number().int().nonnegative(),
   snapshot: snapshotSchema,
 });
@@ -58,15 +49,7 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Grava o snapshot com concorrencia otimista.
-   *
-   * O `eq("revision", expectedRevision)` transforma a escrita em um
-   * compare-and-swap: o Postgres resolve tudo em um unico UPDATE, entao duas
-   * abas gravando ao mesmo tempo nao se sobrescrevem em silencio. Zero linha
-   * afetada significa que outra sessao avancou a revisao antes desta.
-   */
-  routes.put(
+routes.put(
     "/tabletops/:id/snapshot",
     {
       schema: { params: idParamsSchema, body: putSnapshotBodySchema },
@@ -99,9 +82,7 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
         return reply.send(toTabletopDto(row));
       }
 
-      // Nenhuma linha mudou: ou a mesa nao existe para este usuario, ou a
-      // revisao esperada ficou para tras.
-      const current = unwrap(
+const current = unwrap(
         await supabase
           .from("tabletops")
           .select("revision")

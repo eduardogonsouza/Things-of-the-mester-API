@@ -21,9 +21,8 @@ describe("cifragem da senha interna", () => {
   });
 
   it("produz criptogramas diferentes para o mesmo texto", () => {
-    // O IV aleatorio impede que dois usuarios com a mesma senha gerem o
-    // mesmo registro, o que revelaria a coincidencia a quem lesse a tabela.
-    const first = encryptSecret("mesmo-valor");
+
+const first = encryptSecret("mesmo-valor");
     const second = encryptSecret("mesmo-valor");
 
     expect(first).not.toBe(second);
@@ -43,8 +42,7 @@ describe("cifragem da senha interna", () => {
       ciphertext.toString("base64url"),
     ].join(".");
 
-    // A tag de autenticacao do GCM torna a alteracao detectavel.
-    expect(() => decryptSecret(tampered)).toThrow();
+expect(() => decryptSecret(tampered)).toThrow();
   });
 
   it("recusa formato desconhecido", () => {
@@ -74,7 +72,7 @@ describe("codigos de recuperacao", () => {
 
     expect(codes).toHaveLength(10);
     for (const code of codes) {
-      // Sem I, O, 0 e 1, que se confundem na transcricao manual.
+
       expect(code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/);
     }
   });
@@ -88,7 +86,7 @@ describe("codigos de recuperacao", () => {
     const hashes = await hashRecoveryCodes(codes);
 
     expect(await findRecoveryCodeIndex(codes[1] ?? "", hashes)).toBe(1);
-    // Aceita o codigo mesmo digitado com separador e em minusculas.
+
     expect(
       await findRecoveryCodeIndex(
         (codes[2] ?? "").toLowerCase().replace(/^(.{4})/, "$1-"),

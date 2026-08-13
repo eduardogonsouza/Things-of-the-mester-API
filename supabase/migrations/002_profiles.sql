@@ -1,6 +1,3 @@
--- Perfil da conta e utilitarios compartilhados pelas demais tabelas.
-
--- Mantem `updated_at` correto mesmo em escritas feitas fora da API.
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -24,14 +21,6 @@ drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
-
--- ---------------------------------------------------------------------------
--- Criacao automatica do perfil
---
--- Todas as demais tabelas referenciam `profiles.id`. Se o perfil dependesse de
--- uma chamada da API depois do cadastro, uma falha no meio deixaria a conta
--- sem poder criar nada. O trigger garante que perfil e usuario nascem juntos.
--- ---------------------------------------------------------------------------
 
 create or replace function public.handle_new_user()
 returns trigger

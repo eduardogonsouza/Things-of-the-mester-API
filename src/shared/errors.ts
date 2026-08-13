@@ -2,10 +2,6 @@ import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import { ZodError } from "zod";
 
-/**
- * Erro de aplicacao com codigo estavel. A mensagem e sempre segura para
- * exibicao ao usuario final; detalhes internos ficam apenas no log.
- */
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;
@@ -122,8 +118,7 @@ export function errorHandler(
     return;
   }
 
-  // Falhas inesperadas nunca vazam a mensagem original para o cliente.
-  request.log.error({ err: error }, "Erro nao tratado");
+request.log.error({ err: error }, "Erro nao tratado");
   void reply
     .status(500)
     .send(body("internal_error", "Erro interno. Tente novamente mais tarde."));

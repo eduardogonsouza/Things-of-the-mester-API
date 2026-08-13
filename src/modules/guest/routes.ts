@@ -40,17 +40,7 @@ export async function guestRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const guard = requireAuth("aal2");
 
-  /**
-   * Sobe uma campanha inteira criada no modo convidado.
-   *
-   * As imagens ja devem ter sido enviadas por `/assets/upload` e substituidas
-   * no snapshot por referencias `asset://`; aqui trafegam apenas os documentos.
-   *
-   * O envio e idempotente pelo cabecalho `Idempotency-Key`: se a conexao cair
-   * no meio, repetir a mesma chave devolve o resultado ja gravado em vez de
-   * duplicar a campanha.
-   */
-  routes.post(
+routes.post(
     "/guest/upload-campaign",
     {
       schema: { body: uploadCampaignBodySchema, headers: headersSchema },
@@ -67,9 +57,8 @@ export async function guestRoutes(app: FastifyInstance): Promise<void> {
         scope: "guest:upload-campaign",
         requestBody: request.body,
         handler: async () => {
-          // O plano pede para nao sobrescrever em silencio uma campanha
-          // homonima: o usuario decide se renomeia ou cancela.
-          const duplicate = unwrap(
+
+const duplicate = unwrap(
             await supabase
               .from("campaigns")
               .select("id")

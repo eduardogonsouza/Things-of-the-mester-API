@@ -25,7 +25,6 @@ import {
 const ASSET_COLUMNS =
   "id,owner_id,storage_path,content_type,size_bytes,sha256,created_at";
 
-/** Validade das URLs assinadas devolvidas ao editor. */
 const SIGNED_URL_TTL_SECONDS = 3600;
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
@@ -38,15 +37,7 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const guard = requireAuth("aal2");
 
-  /**
-   * Upload de imagem.
-   *
-   * O mesmo arquivo enviado duas vezes reaproveita o asset existente: a chave
-   * unica `(owner_id, sha256)` faz a deduplicacao. Isso importa porque o
-   * editor espalha a mesma imagem por varias instancias e, na conversao de uma
-   * campanha do modo convidado, o mesmo Data URL aparece repetido.
-   */
-  routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
+routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
     const { supabase, userId } = authContext(request);
 
     const file = await request.file();
@@ -118,7 +109,7 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
         "Imagem",
       );
     } catch (error) {
-      // Sem a linha no banco o objeto ficaria orfao e invisivel para a cota.
+
       await removeAssetObjects(supabase, [storagePath]).catch(() => undefined);
       throw error;
     }
@@ -155,14 +146,7 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Assina varias imagens de uma vez.
-   *
-   * Ao abrir uma mesa, o editor precisa resolver todas as referencias
-   * `asset://` do snapshot; pedir uma URL por imagem geraria dezenas de
-   * requisicoes por cena.
-   */
-  routes.post(
+routes.post(
     "/assets/sign",
     { schema: { body: signAssetsBodySchema }, preHandler: guard },
     async (request, reply) => {
@@ -192,13 +176,7 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /**
-   * Remove a imagem. Itens da biblioteca que apontavam para ela ficam com
-   * `image_asset_id` nulo por conta da FK `on delete set null`; referencias
-   * dentro de `variant_asset_ids` sao arrays sem FK e precisam ser limpas
-   * pelo cliente.
-   */
-  routes.delete(
+routes.delete(
     "/assets/:id",
     { schema: { params: idParamsSchema }, preHandler: guard },
     async (request, reply) => {

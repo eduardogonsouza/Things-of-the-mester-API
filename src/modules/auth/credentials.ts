@@ -15,17 +15,6 @@ function encryptionKey(): Buffer {
   return Buffer.from(env.CREDENTIAL_ENCRYPTION_KEY, "hex");
 }
 
-/**
- * Cifra a senha interna da conta.
- *
- * O usuario nunca ve nem digita essa senha: ela existe apenas para que o
- * backend consiga abrir uma sessao AAL1 no Supabase antes de exigir o codigo
- * TOTP. Guardar em claro daria acesso direto a todas as contas caso a tabela
- * vaze, entao o valor vai cifrado com uma chave que vive so no ambiente do
- * servidor.
- *
- * Formato: `v1.<iv>.<tag>.<ciphertext>`, todos em base64url.
- */
 export function encryptSecret(plaintext: string): string {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGORITHM, encryptionKey(), iv);
@@ -68,17 +57,13 @@ export function decryptSecret(payload: string): string {
   ]).toString("utf8");
 }
 
-/**
- * Senha interna de 256 bits. Nunca e digitada por uma pessoa, entao pode ser
- * bem maior que a sugestao original de `randomUUID()` sem custo de usabilidade.
- */
 export function generateInternalPassword(): string {
   return randomBytes(32).toString("base64url");
 }
 
 export const RECOVERY_CODE_COUNT = 10;
 const RECOVERY_CODE_LENGTH = 8;
-/** Sem I, O, 0 e 1 para evitar erro de transcricao manual. */
+
 const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const BCRYPT_ROUNDS = 10;
 
@@ -92,7 +77,6 @@ export function generateRecoveryCodes(count = RECOVERY_CODE_COUNT): string[] {
   });
 }
 
-/** Remove separadores e uniformiza a caixa antes de comparar. */
 export function normalizeRecoveryCode(code: string): string {
   return code.replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
 }
@@ -103,12 +87,6 @@ export async function hashRecoveryCodes(codes: string[]): Promise<string[]> {
   );
 }
 
-/**
- * Devolve o indice do hash correspondente ao codigo, ou -1.
- *
- * Todos os hashes sao percorridos mesmo apos encontrar o par correto para que
- * o tempo de resposta nao revele a posicao do codigo consumido.
- */
 export async function findRecoveryCodeIndex(
   code: string,
   hashes: string[],
