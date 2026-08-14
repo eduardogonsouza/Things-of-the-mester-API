@@ -25,7 +25,7 @@ const putSnapshotBodySchema = z.object({
 
 export async function syncRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal2");
+  const guard = requireAuth("aal1");
 
   routes.get(
     "/tabletops/:id/snapshot",

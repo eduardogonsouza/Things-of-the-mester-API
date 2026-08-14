@@ -22,7 +22,7 @@ const deleteProfileBodySchema = z.object({
 
 export async function profileRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal2");
+  const guard = requireAuth("aal1");
 
   routes.get("/profile", { preHandler: guard }, async (request, reply) => {
     const { supabase, userId } = authContext(request);

@@ -30,7 +30,7 @@ const updateCampaignBodySchema = z
 
 export async function campaignRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal2");
+  const guard = requireAuth("aal1");
 
   routes.get("/campaigns", { preHandler: guard }, async (request, reply) => {
     const { supabase } = authContext(request);

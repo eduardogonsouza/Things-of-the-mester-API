@@ -42,7 +42,7 @@ export async function assertCampaignOwned(
 
 export async function tabletopRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal2");
+  const guard = requireAuth("aal1");
 
   routes.get(
     "/campaigns/:campaignId/tabletops",

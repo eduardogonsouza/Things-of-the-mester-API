@@ -55,7 +55,7 @@ function readBearerToken(request: FastifyRequest): string {
   return token;
 }
 
-export function requireAuth(minimumAal: AssuranceLevel = "aal2") {
+export function requireAuth(minimumAal: AssuranceLevel = "aal1") {
   return async function authGuard(
     request: FastifyRequest,
     _reply: FastifyReply,
