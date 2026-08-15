@@ -26,30 +26,6 @@ describe("aplicacao", () => {
     expect(response.statusCode).toBe(404);
   });
 
-  describe("validacao de entrada", () => {
-    it("recusa e-mail malformado antes de consultar o Supabase", async () => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/auth/login",
-        payload: { email: "nao-e-um-email" },
-      });
-
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.code).toBe("validation_error");
-    });
-
-    it("recusa codigo TOTP fora do formato", async () => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/auth/verify-totp",
-        payload: { email: "mestre@exemplo.com", code: "12" },
-      });
-
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.code).toBe("validation_error");
-    });
-  });
-
   describe("guarda de autenticacao", () => {
     const protectedRoutes = [
       { method: "GET" as const, url: "/profile" },

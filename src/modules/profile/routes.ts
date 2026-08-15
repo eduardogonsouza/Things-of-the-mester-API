@@ -7,8 +7,6 @@ import { badRequest, upstreamFailure } from "../../shared/errors.js";
 import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 import { purgeOwnerObjects } from "../assets/storage.js";
-import { verifyTotp } from "../auth/service.js";
-import { totpCodeSchema } from "../auth/schemas.js";
 
 const PROFILE_COLUMNS = "id,display_name,created_at,updated_at";
 
@@ -17,7 +15,7 @@ const updateProfileBodySchema = z.object({
 });
 
 const deleteProfileBodySchema = z.object({
-  code: totpCodeSchema,
+  confirmEmail: z.string().trim().min(1).max(320),
 });
 
 export async function profileRoutes(app: FastifyInstance): Promise<void> {
@@ -72,7 +70,11 @@ routes.delete(
         throw badRequest("A conta nao possui e-mail associado.");
       }
 
-      await verifyTotp(email, request.body.code);
+      if (
+        request.body.confirmEmail.trim().toLowerCase() !== email.toLowerCase()
+      ) {
+        throw badRequest("O e-mail informado nao confere com o da conta.");
+      }
 
       const admin = createAdminClient();
       await purgeOwnerObjects(admin, userId);

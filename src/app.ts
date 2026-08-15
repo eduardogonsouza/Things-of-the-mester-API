@@ -8,7 +8,6 @@ import {
 } from "fastify-type-provider-zod";
 import { env } from "./config.js";
 import { assetRoutes } from "./modules/assets/routes.js";
-import { authRoutes } from "./modules/auth/routes.js";
 import { campaignRoutes } from "./modules/campaigns/routes.js";
 import { guestRoutes } from "./modules/guest/routes.js";
 import { libraryRoutes } from "./modules/library/routes.js";
@@ -50,7 +49,6 @@ export async function buildApp(): Promise<FastifyInstance> {
     uptimeSeconds: Math.round(process.uptime()),
   }));
 
-  await app.register(authRoutes, { prefix: "/auth" });
   await app.register(profileRoutes);
   await app.register(campaignRoutes);
   await app.register(tabletopRoutes);
