@@ -6,7 +6,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
-import { env } from "./config.js";
+import { env, isProduction } from "./config.js";
 import { assetRoutes } from "./modules/assets/routes.js";
 import { campaignRoutes } from "./modules/campaigns/routes.js";
 import { guestRoutes } from "./modules/guest/routes.js";
@@ -18,26 +18,69 @@ import { errorHandler } from "./shared/errors.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: env.LOG_LEVEL },
+    logger: {
+      level: env.LOG_LEVEL,
+      redact: {
+        paths: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          "request.headers.authorization",
+          "request.headers.cookie",
+          "headers.authorization",
+          "headers.cookie",
+        ],
+        censor: "[REDACTED]",
+      },
+    },
 
     bodyLimit: env.MAX_SNAPSHOT_BYTES,
-    trustProxy: true,
+    trustProxy: env.TRUST_PROXY_HOPS === 0 ? false : env.TRUST_PROXY_HOPS,
+    onProtoPoisoning: "error",
+    onConstructorPoisoning: "error",
   });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.setErrorHandler(errorHandler);
 
+  app.addHook("onSend", async (_request, reply, payload) => {
+    void reply.header("Cache-Control", "no-store");
+    void reply.header("Pragma", "no-cache");
+    void reply.header("Referrer-Policy", "no-referrer");
+    void reply.header("X-Content-Type-Options", "nosniff");
+    void reply.header("X-Frame-Options", "DENY");
+    if (isProduction) {
+      void reply.header(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
+    }
+    return payload;
+  });
+
   await app.register(cors, {
     origin: env.CORS_ORIGINS,
-    credentials: true,
+    credentials: false,
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    exposedHeaders: [
+      "RateLimit-Limit",
+      "RateLimit-Remaining",
+      "RateLimit-Reset",
+      "Retry-After",
+    ],
+    maxAge: 600,
+    strictPreflight: true,
   });
 
   await app.register(rateLimit, {
     max: env.RATE_LIMIT_MAX,
     timeWindow: env.RATE_LIMIT_WINDOW_MS,
+    enableDraftSpec: true,
+    skipOnError: false,
+    onExceeded: (request) => {
+      request.log.warn({ route: request.routeOptions.url }, "Rate limit excedido");
+    },
   });
 
   await app.register(multipart, {

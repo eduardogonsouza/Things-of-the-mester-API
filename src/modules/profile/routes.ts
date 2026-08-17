@@ -5,8 +5,15 @@ import { toProfileDto, type ProfileRow } from "../../shared/contracts.js";
 import { unwrapRequired } from "../../shared/db.js";
 import { badRequest, upstreamFailure } from "../../shared/errors.js";
 import { createAdminClient } from "../../supabase/client.js";
-import { authContext, requireAuth } from "../../supabase/middleware.js";
-import { purgeOwnerObjects } from "../assets/storage.js";
+import {
+  authContext,
+  requireAuth,
+  requireRecentAuthentication,
+} from "../../supabase/middleware.js";
+import {
+  listOwnerObjectPaths,
+  removeOwnerObjectPaths,
+} from "../assets/storage.js";
 
 const PROFILE_COLUMNS = "id,display_name,created_at,updated_at";
 
@@ -15,7 +22,11 @@ const updateProfileBodySchema = z.object({
 });
 
 const deleteProfileBodySchema = z.object({
-  confirmEmail: z.string().trim().min(1).max(320),
+  confirmEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.string().email("Informe um e-mail valido.").max(254)),
 });
 
 export async function profileRoutes(app: FastifyInstance): Promise<void> {
@@ -60,28 +71,36 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-routes.delete(
+  routes.delete(
     "/profile",
     { schema: { body: deleteProfileBodySchema }, preHandler: guard },
     async (request, reply) => {
       const { userId, email } = authContext(request);
+      requireRecentAuthentication(request);
 
       if (!email) {
         throw badRequest("A conta nao possui e-mail associado.");
       }
 
-      if (
-        request.body.confirmEmail.trim().toLowerCase() !== email.toLowerCase()
-      ) {
+      if (request.body.confirmEmail !== email.trim().toLowerCase()) {
         throw badRequest("O e-mail informado nao confere com o da conta.");
       }
 
       const admin = createAdminClient();
-      await purgeOwnerObjects(admin, userId);
+      const objectPaths = await listOwnerObjectPaths(admin, userId);
 
       const { error } = await admin.auth.admin.deleteUser(userId);
       if (error) {
         throw upstreamFailure("Nao foi possivel excluir a conta.");
+      }
+
+      try {
+        await removeOwnerObjectPaths(admin, objectPaths);
+      } catch (error) {
+        request.log.error(
+          { err: error, ownerId: userId, objectCount: objectPaths.length },
+          "Conta excluida, mas a limpeza do Storage ficou pendente",
+        );
       }
 
       return reply.status(204).send();

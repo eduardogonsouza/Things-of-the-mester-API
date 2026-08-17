@@ -2,7 +2,7 @@ create table if not exists public.user_credentials (
   user_id uuid primary key references auth.users (id) on delete cascade,
   encrypted_password text not null,
 
-recovery_codes_hash text[] not null default '{}',
+  recovery_codes_hash text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -32,7 +32,7 @@ stable
 set search_path = ''
 as $$
 
-select id
+  select id
   from auth.mfa_factors
   where user_id = p_user_id
     and factor_type = 'totp'

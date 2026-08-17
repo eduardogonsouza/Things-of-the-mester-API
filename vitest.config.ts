@@ -2,16 +2,12 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-
-env: {
+    env: {
       NODE_ENV: "test",
       SUPABASE_URL: "https://exemplo.supabase.co",
       SUPABASE_ANON_KEY: "chave-anon-de-teste",
       SUPABASE_SERVICE_ROLE_KEY: "chave-service-role-de-teste",
-      CREDENTIAL_ENCRYPTION_KEY:
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       LOG_LEVEL: "silent",
-      AUTH_CONSTANT_RESPONSE_MS: "0",
     },
     include: ["src/**/*.test.ts"],
   },

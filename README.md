@@ -1,10 +1,10 @@
 # Things of the Mester — API
 
-Backend do Mester Tabletop. Fornece autenticação por e-mail e código TOTP, campanhas, mesas, biblioteca global do mestre, armazenamento de imagens e sincronização de snapshots.
+Backend do Mester Tabletop. Fornece campanhas, mesas, biblioteca global do mestre, armazenamento de imagens e sincronização de snapshots, sobre sessões emitidas pelo Supabase Auth.
 
 O editor continua sendo local-first: o backend recebe snapshots coalescidos, nunca movimentos individuais.
 
-Estado atual: **Fase 1 do plano de implementação**. O código está completo e compila, mas nenhuma migration foi aplicada e nenhum fluxo foi exercitado contra um projeto Supabase real — veja [Validação pendente](#validação-pendente).
+Estado atual: **Fase 1 do plano de implementação**, com a camada de autenticação já migrada para o Supabase Auth nativo. O código compila e os testes passam, mas nenhuma migration foi aplicada e nenhum fluxo foi exercitado contra um projeto Supabase real — veja [Validação pendente](#validação-pendente).
 
 ## Requisitos
 
@@ -20,16 +20,10 @@ npm install
 cp .env.example .env
 ```
 
-Gere a chave de cifragem e coloque em `CREDENTIAL_ENCRYPTION_KEY`:
-
-```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
+Preencha `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` com os valores do painel do projeto.
 
 > [!WARNING]
-> Trocar `CREDENTIAL_ENCRYPTION_KEY` depois que houver contas criadas torna todas elas inacessíveis: a senha interna deixa de ser decifrável e nenhum login completa. Guarde a chave junto com os demais segredos de produção.
-
-Preencha `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` com os valores do painel do projeto.
+> `SUPABASE_SERVICE_ROLE_KEY` ignora RLS por completo. Ela existe apenas no `.env` do backend e nunca deve aparecer em variável `VITE_*`, em log ou em resposta HTTP. Em produção, `TRUST_PROXY_HOPS` precisa refletir exatamente quantos proxies estão na frente da API: um valor maior que o real permite forjar o IP que o rate limit observa.
 
 ## Preparação do banco
 
@@ -41,14 +35,19 @@ npx supabase link --project-ref <ref-do-projeto>
 npx supabase db push
 ```
 
-Depois, no painel do Supabase, em **Authentication → Providers**, mantenha o provedor de e-mail ativo (o backend usa `signInWithPassword` internamente) e desative confirmação por e-mail — as contas já nascem com `email_confirm: true`.
+Depois, no painel do Supabase, em **Authentication**:
+
+- **Providers → Email**: ativo, com *Confirm email* **ligado** (o cadastro por e-mail depende do link de confirmação).
+- **Providers → Google** e **Discord**: ativos, com o client ID/secret de cada aplicativo.
+- **URL Configuration**: `Site URL` apontando para a origem do frontend e `Redirect URLs` contendo exatamente `https://<origem-do-frontend>/auth/callback` (mais `http://localhost:5173/auth/callback` em desenvolvimento). O frontend usa PKCE e sempre volta por essa rota.
+- **Multi-Factor Authentication**: TOTP habilitado. O cadastro é opt-in pelo próprio usuário, em *Configurações* no frontend.
 
 > [!NOTE]
 > A migration `006` cria o bucket e as policies em `storage.objects`. Dependendo das permissões do papel usado pela CLI, esse trecho pode ser recusado. Se isso acontecer, crie o bucket `user-assets` como privado pelo painel e aplique as quatro policies daquele arquivo em **Storage → Policies**; o restante da migration não depende disso.
 
 | Migration | Conteúdo |
 | --- | --- |
-| `001_user_credentials.sql` | Senha interna cifrada, códigos de recuperação e as funções `auth_user_id_by_email` e `auth_totp_factor_id`. |
+| `001_user_credentials.sql` | Protótipo de credenciais próprias. Mantida por ordem histórica; a `009` desfaz tudo o que ela cria. |
 | `002_profiles.sql` | Perfil, trigger de criação automática e função compartilhada `set_updated_at`. |
 | `003_campaigns.sql` | Campanhas. |
 | `004_tabletops.sql` | Mesas, snapshot JSONB e contador `revision`. |
@@ -56,6 +55,7 @@ Depois, no painel do Supabase, em **Authentication → Providers**, mantenha o p
 | `006_assets.sql` | Imagens, deduplicação por SHA-256, cota e bucket do Storage. |
 | `007_rls_policies.sql` | Todas as policies de RLS. |
 | `008_idempotency_keys.sql` | Chaves de idempotência (adição ao plano). |
+| `009_auth_hardening.sql` | Remove os resíduos da `001`, tira do papel `authenticated` as escritas que só a API pode fazer e adiciona o gate de MFA (`meets_mfa_policy`) como policy restritiva em todas as tabelas de dados. |
 
 ## Comandos
 
@@ -68,78 +68,71 @@ Depois, no painel do Supabase, em **Authentication → Providers**, mantenha o p
 | `npm run typecheck` | Verificação TypeScript. |
 | `npm run check` | Verificação TypeScript e testes. |
 
-Um teste isolado: `npx vitest run src/modules/auth/credentials.test.ts`, ou por nome com `npx vitest run -t "trecho do nome"`.
+Um teste isolado: `npx vitest run src/supabase/middleware.test.ts`, ou por nome com `npx vitest run -t "trecho do nome"`.
 
 ## Autenticação
 
-O usuário informa o **e-mail apenas como identificador**. A autenticação real acontece pelo **código TOTP** do aplicativo autenticador. Nenhum e-mail é enviado em nenhum momento: sem OTP, sem magic link, sem confirmação.
+**A API não emite sessão.** Quem autentica é o Supabase Auth, falando direto com o frontend; o backend apenas valida o `access_token` que chega em cada requisição. Não existe nenhuma rota `/auth/*` aqui.
 
-O Supabase só aceita TOTP como segundo fator, então precisa existir um primeiro. O backend gera uma **senha interna aleatória de 256 bits**, invisível ao usuário, guardada cifrada com AES-256-GCM em `user_credentials`. Ela serve unicamente para abrir a sessão AAL1 que antecede o desafio TOTP.
+O frontend oferece três entradas — Google, Discord e e-mail com senha — todas em **PKCE**, sempre retornando por `/auth/callback`. A verificação em duas etapas por TOTP é **opt-in**: o usuário cadastra o autenticador em *Configurações*.
 
-### Cadastro
+### O que o guard faz por requisição
 
-1. `POST /auth/register { email }`
-2. O backend cria a conta, guarda a credencial cifrada, gera 10 códigos de recuperação e inscreve um fator TOTP.
-3. A resposta traz `qrCodeSvg`, `totpUri`, `secret` e `recoveryCodes`.
-4. O usuário registra o segredo no autenticador.
-5. `POST /auth/verify-totp { email, code }` ativa o fator e devolve a sessão AAL2.
+`requireAuth(minimumAal)` (`src/supabase/middleware.ts`) executa, nesta ordem:
 
-Os `recoveryCodes` aparecem **uma única vez**, nessa resposta. No banco ficam apenas hashes bcrypt.
+1. Lê o `Authorization: Bearer` com um formato estrito de JWT e limite de bytes (`MAX_AUTH_TOKEN_BYTES`).
+2. Decodifica as claims **sem confiar nelas** e recusa de imediato o que não fecha: `alg: none`, `sub` fora do formato UUID, `role` diferente de `authenticated`, `aud` sem `authenticated`, `exp`/`iat`/`nbf` incoerentes com a tolerância de relógio (`AUTH_CLOCK_SKEW_SECONDS`) e `amr` com carimbo no futuro.
+3. Chama `auth.getUser(token)` no Supabase, que valida a **assinatura** server-side, e confere que o `sub` do token corresponde ao usuário devolvido. Uma falha 5xx do Supabase vira `502`, não `401`, para não deslogar todo mundo durante uma indisponibilidade.
+4. Aplica a política de MFA: se a conta tem qualquer fator verificado, **só JWT `aal2` passa** — mesmo em rotas declaradas como `aal1`. Contas sem fator seguem em `aal1`.
+5. Publica `request.auth` com o cliente Supabase do usuário (anon key + JWT, portanto sob RLS).
 
-### Login
+### Reautenticação recente
 
-1. `POST /auth/login { email }` → `{ factorId }`
-2. `POST /auth/verify-totp { email, code }` → sessão AAL2
+`requireRecentAuthentication` compara o `amr` do token com `SENSITIVE_AUTH_MAX_AGE_SECONDS` (15 minutos por padrão). `DELETE /profile` exige isso: uma aba esquecida aberta há horas não exclui a conta, mesmo com a sessão válida. A resposta é `403 reauthentication_required`, e o frontend orienta a entrar de novo.
 
-### Perda do autenticador
+### Duas camadas para a mesma regra
 
-`POST /auth/recover-mfa { email, recoveryCode }` consome um código de recuperação, remove o fator antigo e devolve um QR Code novo. Cada código vale uma troca.
+O gate de MFA existe no guard **e** no banco (`meets_mfa_policy()`, migration `009`, como policy restritiva). A duplicação é proposital: um JWT `aal1` de uma conta com autenticador não passa nem pela API nem por uma chamada PostgREST direta com a anon key.
 
 ### Diferença em relação ao plano
 
-O plano previa que o frontend recebesse a sessão AAL1 e chamasse `auth.mfa.challengeAndVerify` por conta própria. Aqui a verificação acontece **no servidor**, em `/auth/verify-totp`.
-
-O motivo é que as duas exigências do plano são incompatíveis entre si: ele pede que `/auth/login` responda de forma idêntica para e-mails existentes e inexistentes, e ao mesmo tempo que essa resposta contenha tokens AAL1 reais — que só é possível produzir para contas que existem. Verificando no servidor, `/auth/login` devolve apenas um `factorId` (aleatório quando o e-mail é desconhecido), com tempo de resposta constante, e o frontend só recebe tokens depois que a posse do autenticador foi comprovada.
+O plano descrevia autenticação por e-mail como identificador e TOTP como fator obrigatório, com senha interna cifrada em `user_credentials`. Isso foi **abandonado**: o produto passou a usar login social e senha, TOTP virou opcional, e a tabela de credenciais foi removida pela migration `009`. A `001` continua no repositório apenas para preservar a ordem das migrations em bancos que chegaram a aplicá-la.
 
 ## Endpoints
 
-Todas as rotas de dados exigem `Authorization: Bearer <access_token>` com sessão **AAL2**. Uma sessão AAL1 não alcança nenhum dado do usuário.
+Todas as rotas de dados exigem `Authorization: Bearer <access_token>`. O nível mínimo é **AAL1**, elevado automaticamente para **AAL2** em qualquer conta que tenha um autenticador verificado.
 
 | Método | Rota | Auth | Descrição |
 | --- | --- | :---: | --- |
 | GET | `/health` | — | Verificação de disponibilidade. |
-| POST | `/auth/register` | — | Cria a conta e devolve o QR Code e os códigos de recuperação. |
-| POST | `/auth/login` | — | Primeira etapa; devolve `factorId`. |
-| POST | `/auth/verify-totp` | — | Valida o código e devolve a sessão AAL2. |
-| POST | `/auth/recover-mfa` | — | Troca o autenticador com um código de recuperação. |
-| GET | `/profile` | AAL2 | Dados do perfil. |
-| PATCH | `/profile` | AAL2 | Edita o nome de exibição. |
-| DELETE | `/profile` | AAL2 | Exclui a conta. Exige o código TOTP no corpo. |
-| GET | `/campaigns` | AAL2 | Lista campanhas. |
-| GET | `/campaigns/:id` | AAL2 | Uma campanha. |
-| POST | `/campaigns` | AAL2 | Cria campanha. |
-| PATCH | `/campaigns/:id` | AAL2 | Edita campanha. |
-| DELETE | `/campaigns/:id` | AAL2 | Exclui campanha e suas mesas. |
-| GET | `/campaigns/:campaignId/tabletops` | AAL2 | Lista mesas da campanha. |
-| POST | `/campaigns/:campaignId/tabletops` | AAL2 | Cria mesa. |
-| GET | `/tabletops/:id` | AAL2 | Metadados da mesa, sem o snapshot. |
-| PATCH | `/tabletops/:id` | AAL2 | Renomeia a mesa. |
-| DELETE | `/tabletops/:id` | AAL2 | Exclui a mesa. |
-| GET | `/tabletops/:id/snapshot` | AAL2 | Baixa o snapshot. |
-| PUT | `/tabletops/:id/snapshot` | AAL2 | Grava o snapshot com concorrência otimista. |
-| GET | `/library/tokens` | AAL2 | Lista a biblioteca de tokens. |
-| POST | `/library/tokens` | AAL2 | Cria item de token. |
-| PATCH | `/library/tokens/:id` | AAL2 | Edita item de token. |
-| DELETE | `/library/tokens/:id` | AAL2 | Exclui item de token. |
-| GET | `/library/objects` | AAL2 | Lista a biblioteca de objetos. |
-| POST | `/library/objects` | AAL2 | Cria item de objeto. |
-| PATCH | `/library/objects/:id` | AAL2 | Edita item de objeto. |
-| DELETE | `/library/objects/:id` | AAL2 | Exclui item de objeto. |
-| POST | `/assets/upload` | AAL2 | Envia imagem (multipart, campo `file`). |
-| GET | `/assets/:id` | AAL2 | Metadados e URL assinada. |
-| POST | `/assets/sign` | AAL2 | Assina várias imagens de uma vez. |
-| DELETE | `/assets/:id` | AAL2 | Remove imagem do Storage e do banco. |
-| POST | `/guest/upload-campaign` | AAL2 | Sobe uma campanha inteira do modo convidado. |
+| GET | `/profile` | sessão | Dados do perfil. |
+| PATCH | `/profile` | sessão | Edita o nome de exibição. |
+| DELETE | `/profile` | sessão + recente | Exclui a conta. Exige `confirmEmail` igual ao e-mail da conta e autenticação recente. |
+| GET | `/campaigns` | sessão | Lista campanhas. |
+| GET | `/campaigns/:id` | sessão | Uma campanha. |
+| POST | `/campaigns` | sessão | Cria campanha. |
+| PATCH | `/campaigns/:id` | sessão | Edita campanha. |
+| DELETE | `/campaigns/:id` | sessão | Exclui campanha e suas mesas. |
+| GET | `/campaigns/:campaignId/tabletops` | sessão | Lista mesas da campanha. |
+| POST | `/campaigns/:campaignId/tabletops` | sessão | Cria mesa. |
+| GET | `/tabletops/:id` | sessão | Metadados da mesa, sem o snapshot. |
+| PATCH | `/tabletops/:id` | sessão | Renomeia a mesa. |
+| DELETE | `/tabletops/:id` | sessão | Exclui a mesa. |
+| GET | `/tabletops/:id/snapshot` | sessão | Baixa o snapshot. |
+| PUT | `/tabletops/:id/snapshot` | sessão | Grava o snapshot com concorrência otimista. |
+| GET | `/library/tokens` | sessão | Lista a biblioteca de tokens. |
+| POST | `/library/tokens` | sessão | Cria item de token. |
+| PATCH | `/library/tokens/:id` | sessão | Edita item de token. |
+| DELETE | `/library/tokens/:id` | sessão | Exclui item de token. |
+| GET | `/library/objects` | sessão | Lista a biblioteca de objetos. |
+| POST | `/library/objects` | sessão | Cria item de objeto. |
+| PATCH | `/library/objects/:id` | sessão | Edita item de objeto. |
+| DELETE | `/library/objects/:id` | sessão | Exclui item de objeto. |
+| POST | `/assets/upload` | sessão | Envia imagem (multipart, campo `file`). |
+| GET | `/assets/:id` | sessão | Metadados e URL assinada. |
+| POST | `/assets/sign` | sessão | Assina várias imagens de uma vez. |
+| DELETE | `/assets/:id` | sessão | Remove imagem do Storage e do banco. |
+| POST | `/guest/upload-campaign` | sessão | Sobe uma campanha inteira do modo convidado. |
 
 ### Sincronização de snapshot
 
@@ -167,29 +160,37 @@ A deduplicação é por SHA-256 dentro da conta: enviar o mesmo arquivo duas vez
 
 | Aspecto | Medida |
 | --- | --- |
-| Senha interna | 256 bits aleatórios, cifrados com AES-256-GCM. Nunca sai do backend. |
-| Service role key | Apenas no backend. Usada só para criar conta, ler credenciais, gerenciar MFA e excluir conta. |
-| Isolamento entre contas | RLS no banco. Cada tabela nasce com RLS habilitada; as policies estão em `007`. |
-| `user_credentials` e `idempotency_keys` | RLS habilitada e **nenhuma policy**: inalcançáveis por `anon` e `authenticated`. |
-| Enumeração no login | `/auth/login` responde 200 com formato idêntico e duração mínima constante (`AUTH_CONSTANT_RESPONSE_MS`). |
-| Exclusão de conta | Exige o código TOTP no momento da ação, não apenas uma sessão AAL2 aberta. |
-| Rate limiting | Global e mais restrito nas rotas de autenticação. |
-| Erros | Falhas inesperadas nunca devolvem a mensagem original; o detalhe fica no log. |
-
-> [!IMPORTANT]
-> `POST /auth/register` revela se um e-mail já está cadastrado, ao responder `409`. Isso é inerente ao produto: sem envio de e-mail, não existe forma de aceitar o cadastro e avisar o dono do endereço depois. O plano original descreve o mesmo comportamento.
+| Assinatura do token | Verificada pelo Supabase em `auth.getUser`. As claims decodificadas localmente servem só para recusar cedo o que já está errado. |
+| Service role key | Apenas no backend. Usada para excluir conta, escrever no Storage, gravar metadados de asset e ler chaves de idempotência. |
+| Isolamento entre contas | RLS no banco. Cada tabela nasce com RLS habilitada; as policies estão em `007` e `009`. |
+| Gate de MFA | `requireAuth` na API e `meets_mfa_policy()` como policy restritiva no banco. Conta com autenticador verificado exige `aal2` nas duas camadas. |
+| Escrita de assets | `insert/update/delete` em `public.assets` e em `storage.objects` foram revogados de `authenticated` (migration `009`). O browser só faz `SELECT`; MIME, tamanho, hash e cota são validados pela API. |
+| Exclusão de perfil | `delete` em `public.profiles` revogado de `authenticated`. Só `DELETE /profile` remove a conta, com confirmação de e-mail e autenticação recente. |
+| `idempotency_keys` | RLS habilitada e **nenhuma policy**: inalcançável por `anon` e `authenticated`. |
+| Rate limiting | Global, com IP confiável derivado de `TRUST_PROXY_HOPS`. |
+| Cabeçalhos | `no-store`, `nosniff`, `DENY` em frame, `no-referrer` e HSTS em produção. |
+| Erros | Falhas inesperadas nunca devolvem a mensagem original; o detalhe fica no log, com `authorization` e `cookie` redigidos. |
 
 ## Validação pendente
 
-Nenhum projeto Supabase existe ainda, então os itens abaixo **não foram exercitados**:
+> [!IMPORTANT]
+> Verificado em 15/08/2026 contra o projeto configurado no `.env.local` do frontend: o projeto **existe e responde**, com Google, Discord e e-mail habilitados, cadastro aberto e confirmação de e-mail exigida. As migrations `002`–`008` **estão aplicadas** (as tabelas respondem por PostgREST, e `idempotency_keys` recusa o papel `anon` como esperado).
+>
+> **A `009_auth_hardening.sql` ainda NÃO foi aplicada** — `public.user_credentials` continua existindo. Enquanto ela não rodar, o papel `authenticated` mantém as escrituras diretas em `assets`, `storage.objects` e `profiles`, e o gate de MFA existe apenas na API. Aplicar essa migration é o passo que fecha o desvio da API.
 
-- Aplicação das migrations e criação do bucket.
-- Comportamento real das policies de RLS.
-- Fluxos de cadastro, login, recuperação e exclusão de conta ponta a ponta.
+Os itens abaixo continuam **não exercitados**:
+
+- Efeito real das policies de RLS com uma sessão autenticada de verdade.
+- O gate `meets_mfa_policy()` contra um JWT `aal1` real de uma conta com autenticador.
+- Criação do bucket `user-assets` e as policies de Storage.
+- Login com Google, Discord e e-mail/senha ponta a ponta, incluindo o retorno PKCE em `/auth/callback`.
+- Recuperação de senha (depende do SMTP do projeto) e confirmação de e-mail no cadastro.
+- Cadastro, uso e remoção de um fator TOTP.
+- `403 reauthentication_required` na exclusão de conta com sessão antiga.
 - Upload e assinatura de imagens contra o Storage.
 - Concorrência otimista do snapshot com duas sessões simultâneas.
 
-O que foi verificado: `tsc -b` sem erros, 26 testes unitários passando, servidor subindo e respondendo `/health` com 200 e rotas protegidas com 401.
+O que foi verificado: `npm run check` verde — `tsc -b` sem erros e 50 testes unitários passando, incluindo a suíte de `middleware.test.ts` sobre parsing de token, política de MFA e reautenticação recente.
 
 ## Adições ao plano
 
@@ -200,3 +201,6 @@ Além do que a Fase 1 previa:
 - `GET /campaigns/:id` e `GET /tabletops/:id`, que o plano não listava.
 - Checagem de posse da campanha na policy de escrita de `tabletops`, que impede criar uma mesa dentro da campanha de outra conta.
 - Zod 4 em vez de 3, exigido por `fastify-type-provider-zod` 5.
+- Troca do fluxo de autenticação próprio pelo Supabase Auth nativo (Google, Discord e e-mail/senha, com TOTP opcional), removendo o módulo `/auth/*` e a tabela `user_credentials`.
+- `009_auth_hardening.sql`: gate de MFA no banco e revogação das escritas que só a API pode fazer.
+- `requireRecentAuthentication`, exigido por `DELETE /profile`.

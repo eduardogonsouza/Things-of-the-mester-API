@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="supported-color-schemes" content="dark light" />
+    <title>Confirme sua conta no Mester Tabletop</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#080b14; color:#eef1f8;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent; height:0; width:0;">
+      Falta uma rolagem para sua mesa estar pronta.
+    </div>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#080b14" style="background-color:#080b14; margin:0; padding:0;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px;">
+            <tr>
+              <td align="center" style="padding-bottom:24px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; letter-spacing:2px; color:#7c6cf5; font-weight:700;">
+                MESTER TABLETOP
+              </td>
+            </tr>
+
+            <tr>
+              <td bgcolor="#111728" style="background-color:#111728; border:1px solid #232b42; border-radius:16px; padding:40px 36px;">
+
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:28px; line-height:1.25; font-weight:700; color:#ffffff; padding-bottom:16px;">
+                      A mesa está posta.
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:16px; line-height:1.6; color:#9aa3bd; padding-bottom:8px;">
+                      Só falta confirmar este endereço. Depois disso suas campanhas, cenas,
+                      tokens e a névoa de guerra passam a viver na sua conta — e seguem com
+                      você em qualquer navegador.
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:32px 0 24px 0;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td align="center" bgcolor="#7c6cf5" style="background-color:#7c6cf5; border-radius:10px;">
+                            <a href="{{ .ConfirmationURL }}"
+                               style="display:inline-block; padding:15px 34px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:16px; font-weight:600; color:#0b0e18; text-decoration:none; border-radius:10px;">
+                              Confirmar e abrir a mesa
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:13px; line-height:1.6; color:#6b7490; padding-bottom:28px;">
+                      O botão não funcionou? Cole este endereço no navegador:<br />
+                      <a href="{{ .ConfirmationURL }}"
+                         style="color:#9a8dfa; text-decoration:underline; word-break:break-all;">{{ .ConfirmationURL }}</a>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="font-family:Georgia,'Times New Roman',serif; font-size:15px; color:#39415e; padding-bottom:24px; letter-spacing:6px;">
+                      &#10023; &#10023; &#10023;
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:13px; line-height:1.6; color:#6b7490;">
+                      Abra o link no <strong style="color:#9aa3bd;">mesmo navegador</strong> em que você criou a conta.
+                      Ele vale uma única vez e expira depois de um tempo. Se não foi você que pediu
+                      esta conta, é só ignorar esta mensagem — nenhuma ficha foi criada em seu nome.
+                    </td>
+                  </tr>
+                </table>
+
+              </td>
+            </tr>
+
+            <tr>
+              <td align="center" style="padding-top:24px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; line-height:1.6; color:#4d5573;">
+                Mester Tabletop — sua história, visível na mesa.<br />
+                Enviado para {{ .Email }}
+              </td>
+            </tr>
+          </table>
+
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

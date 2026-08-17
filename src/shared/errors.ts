@@ -30,6 +30,20 @@ export const unauthorized = (message = "Autenticacao necessaria.") =>
 export const forbidden = (message = "Acesso negado.") =>
   new AppError(403, "forbidden", message);
 
+export const mfaRequired = () =>
+  new AppError(
+    403,
+    "mfa_required",
+    "Conclua a verificacao em duas etapas para continuar.",
+  );
+
+export const reauthenticationRequired = () =>
+  new AppError(
+    403,
+    "reauthentication_required",
+    "Entre novamente antes de realizar esta operacao sensivel.",
+  );
+
 export const notFound = (message = "Recurso nao encontrado.") =>
   new AppError(404, "not_found", message);
 
@@ -114,11 +128,28 @@ export function errorHandler(
   }
 
   if (statusCode < 500) {
-    void reply.status(statusCode).send(body(error.code ?? "bad_request", error.message));
+    const safeErrors: Record<number, { code: string; message: string }> = {
+      400: { code: "bad_request", message: "Requisicao invalida." },
+      401: { code: "unauthorized", message: "Autenticacao necessaria." },
+      403: { code: "forbidden", message: "Acesso negado." },
+      404: { code: "not_found", message: "Recurso nao encontrado." },
+      405: { code: "method_not_allowed", message: "Metodo nao permitido." },
+      413: { code: "payload_too_large", message: "Conteudo enviado muito grande." },
+      415: { code: "unsupported_media_type", message: "Formato de conteudo nao suportado." },
+    };
+    const safe = safeErrors[statusCode] ?? {
+      code: "bad_request",
+      message: "A requisicao nao pode ser concluida.",
+    };
+    request.log.info(
+      { code: error.code ?? "fastify_client_error", statusCode },
+      "Requisicao recusada",
+    );
+    void reply.status(statusCode).send(body(safe.code, safe.message));
     return;
   }
 
-request.log.error({ err: error }, "Erro nao tratado");
+  request.log.error({ err: error }, "Erro nao tratado");
   void reply
     .status(500)
     .send(body("internal_error", "Erro interno. Tente novamente mais tarde."));

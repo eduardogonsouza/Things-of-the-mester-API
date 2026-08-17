@@ -24,9 +24,3 @@ export function createUserClient(accessToken: string): SupabaseClient {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
 }
-
-export function createAnonClient(): SupabaseClient {
-  return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    auth: statelessAuth,
-  });
-}

@@ -83,43 +83,70 @@ export async function createSignedUrls(
 
   if (error || !data) return resolved;
 
-  for (const entry of data) {
+  data.forEach((entry) => {
     if (entry.path && entry.signedUrl) {
       resolved.set(entry.path, entry.signedUrl);
     }
-  }
+  });
   return resolved;
 }
 
-export async function purgeOwnerObjects(
+const OBJECT_PAGE_SIZE = 100;
+const MAX_OBJECT_PAGES = 1_000;
+const REMOVAL_BATCH_SIZE = 100;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, index * size + size),
+  );
+}
+
+async function collectOwnerObjectPages(
   admin: SupabaseClient,
   ownerId: string,
-): Promise<void> {
-  const bucket = admin.storage.from(env.SUPABASE_STORAGE_BUCKET);
-  const pageSize = 100;
-
-const maxPages = 1_000;
-
-  for (let page = 0; page < maxPages; page += 1) {
-
-    const { data, error } = await bucket.list(ownerId, {
-      limit: pageSize,
-      offset: 0,
-    });
-
-    if (error) {
-      throw upstreamFailure("Nao foi possivel limpar os arquivos da conta.");
-    }
-    if (!data || data.length === 0) return;
-
-    const removal = await bucket.remove(
-      data.map((entry) => `${ownerId}/${entry.name}`),
-    );
-
-    if (removal.error) {
-      throw upstreamFailure("Nao foi possivel limpar os arquivos da conta.");
-    }
+  page: number,
+  collected: string[],
+): Promise<string[]> {
+  if (page >= MAX_OBJECT_PAGES) {
+    throw upstreamFailure("A limpeza dos arquivos da conta nao terminou.");
   }
 
-  throw upstreamFailure("A limpeza dos arquivos da conta nao terminou.");
+  const { data, error } = await admin.storage
+    .from(env.SUPABASE_STORAGE_BUCKET)
+    .list(ownerId, {
+      limit: OBJECT_PAGE_SIZE,
+      offset: page * OBJECT_PAGE_SIZE,
+    });
+
+  if (error) {
+    throw upstreamFailure("Nao foi possivel limpar os arquivos da conta.");
+  }
+  if (!data || data.length === 0) return collected;
+
+  const paths = [
+    ...collected,
+    ...data.map((entry) => `${ownerId}/${entry.name}`),
+  ];
+
+  return data.length < OBJECT_PAGE_SIZE
+    ? paths
+    : collectOwnerObjectPages(admin, ownerId, page + 1, paths);
+}
+
+export async function listOwnerObjectPaths(
+  admin: SupabaseClient,
+  ownerId: string,
+): Promise<string[]> {
+  return collectOwnerObjectPages(admin, ownerId, 0, []);
+}
+
+export async function removeOwnerObjectPaths(
+  admin: SupabaseClient,
+  paths: string[],
+): Promise<void> {
+  await chunk(paths, REMOVAL_BATCH_SIZE).reduce(
+    (previous, batch) =>
+      previous.then(() => removeAssetObjects(admin, batch)),
+    Promise.resolve(),
+  );
 }

@@ -8,10 +8,10 @@ import { unwrap, unwrapList, unwrapRequired } from "../../shared/db.js";
 import {
   badRequest,
   conflict,
-  notFound,
   payloadTooLarge,
   upstreamFailure,
 } from "../../shared/errors.js";
+import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 import {
   assertSupportedImage,
@@ -39,6 +39,7 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
 
 routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
     const { supabase, userId } = authContext(request);
+    const admin = createAdminClient();
 
     const file = await request.file();
     if (!file) {
@@ -89,12 +90,12 @@ routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
     const assetId = randomUUID();
     const storagePath = buildStoragePath(userId, assetId, extension);
 
-    await uploadAssetObject(supabase, storagePath, body, file.mimetype);
+    await uploadAssetObject(admin, storagePath, body, file.mimetype);
 
     let row: AssetRow;
     try {
       row = unwrapRequired(
-        await supabase
+        await admin
           .from("assets")
           .insert({
             id: assetId,
@@ -110,7 +111,7 @@ routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
       );
     } catch (error) {
 
-      await removeAssetObjects(supabase, [storagePath]).catch(() => undefined);
+      await removeAssetObjects(admin, [storagePath]).catch(() => undefined);
       throw error;
     }
 
@@ -180,24 +181,33 @@ routes.delete(
     "/assets/:id",
     { schema: { params: idParamsSchema }, preHandler: guard },
     async (request, reply) => {
-      const { supabase } = authContext(request);
+      const { supabase, userId } = authContext(request);
 
-      const deleted = unwrap(
+      const row = unwrapRequired(
         await supabase
           .from("assets")
-          .delete()
-          .eq("id", request.params.id)
           .select("storage_path")
-          .returns<{ storage_path: string }[]>(),
+          .eq("id", request.params.id)
+          .maybeSingle<{ storage_path: string }>(),
         "Imagem",
       );
 
-      const row = deleted?.[0];
-      if (!row) {
-        throw notFound("Imagem nao encontrada.");
+      const admin = createAdminClient();
+      const { error } = await admin
+        .from("assets")
+        .delete()
+        .eq("id", request.params.id)
+        .eq("owner_id", userId);
+      if (error) {
+        throw upstreamFailure("Nao foi possivel remover os metadados da imagem.");
       }
 
-      await removeAssetObjects(supabase, [row.storage_path]);
+      await removeAssetObjects(admin, [row.storage_path]).catch((cause) => {
+        request.log.error(
+          { err: cause, ownerId: userId, storagePath: row.storage_path },
+          "Metadados removidos, mas o arquivo continuou no Storage",
+        );
+      });
       return reply.status(204).send();
     },
   );
