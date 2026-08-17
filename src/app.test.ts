@@ -1,0 +1,64 @@
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildApp } from "./app.js";
+
+describe("aplicacao", () => {
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    app = await buildApp();
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("responde ao health check sem autenticacao", async () => {
+    const response = await app.inject({ method: "GET", url: "/health" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: "ok" });
+  });
+
+  it("devolve 404 em rota desconhecida", async () => {
+    const response = await app.inject({ method: "GET", url: "/inexistente" });
+    expect(response.statusCode).toBe(404);
+  });
+
+  describe("guarda de autenticacao", () => {
+    const protectedRoutes = [
+      { method: "GET" as const, url: "/profile" },
+      { method: "GET" as const, url: "/campaigns" },
+      { method: "GET" as const, url: "/library/tokens" },
+      { method: "GET" as const, url: "/library/objects" },
+    ];
+
+    for (const route of protectedRoutes) {
+      it(`exige Authorization em ${route.method} ${route.url}`, async () => {
+        const response = await app.inject(route);
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json().error.code).toBe("unauthorized");
+      });
+    }
+
+    it("recusa cabecalho Authorization malformado", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/campaigns",
+        headers: { authorization: "Token abc" },
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+  });
+
+  it("nao expoe detalhes internos no corpo do erro", async () => {
+    const response = await app.inject({ method: "GET", url: "/profile" });
+    const body = response.json();
+
+    expect(Object.keys(body)).toEqual(["error"]);
+    expect(Object.keys(body.error).sort()).toEqual(["code", "message"]);
+  });
+});
