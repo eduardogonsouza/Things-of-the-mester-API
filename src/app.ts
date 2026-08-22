@@ -87,6 +87,12 @@ export async function buildApp(): Promise<FastifyInstance> {
     limits: { fileSize: env.MAX_ASSET_BYTES, files: 1 },
   });
 
+  app.get("/", { config: { rateLimit: false } }, async () => ({
+    service: "things-of-the-mester-api",
+    status: "ok",
+    health: "/health",
+  }));
+
   app.get("/health", { config: { rateLimit: false } }, async () => ({
     status: "ok",
     uptimeSeconds: Math.round(process.uptime()),
