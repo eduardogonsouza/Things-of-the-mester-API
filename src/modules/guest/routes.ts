@@ -38,7 +38,7 @@ const headersSchema = z.object({
 
 export async function guestRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal1");
+  const guard = requireAuth();
 
 routes.post(
     "/guest/upload-campaign",

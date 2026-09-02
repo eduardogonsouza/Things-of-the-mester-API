@@ -35,7 +35,7 @@ const signAssetsBodySchema = z.object({
 
 export async function assetRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal1");
+  const guard = requireAuth();
 
 routes.post("/assets/upload", { preHandler: guard }, async (request, reply) => {
     const { supabase, userId } = authContext(request);

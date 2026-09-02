@@ -30,13 +30,6 @@ export const unauthorized = (message = "Autenticacao necessaria.") =>
 export const forbidden = (message = "Acesso negado.") =>
   new AppError(403, "forbidden", message);
 
-export const mfaRequired = () =>
-  new AppError(
-    403,
-    "mfa_required",
-    "Conclua a verificacao em duas etapas para continuar.",
-  );
-
 export const reauthenticationRequired = () =>
   new AppError(
     403,

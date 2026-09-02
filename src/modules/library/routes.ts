@@ -88,7 +88,7 @@ async function assertLibraryCapacity(
 
 export async function libraryRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal1");
+  const guard = requireAuth();
 
 routes.get("/library/tokens", { preHandler: guard }, async (request, reply) => {
     const { supabase } = authContext(request);
