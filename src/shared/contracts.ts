@@ -29,6 +29,7 @@ export interface CampaignRow {
   owner_id: string;
   name: string;
   description: string | null;
+  deleted_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -37,6 +38,7 @@ export interface CampaignDto {
   id: string;
   name: string;
   description: string | null;
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +48,7 @@ export function toCampaignDto(row: CampaignRow): CampaignDto {
     id: row.id,
     name: row.name,
     description: row.description,
+    deletedAt: row.deleted_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -58,8 +61,40 @@ export interface TabletopRow {
   name: string;
   revision: number;
   snapshot_updated_at: string | null;
+  deleted_at: string | null;
+  previous_snapshot_at: string | null;
+  previous_revision: number | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface TabletopPrepRow {
+  id: string;
+  notes: string | null;
+  checklist: unknown;
+  creature_ids: string[] | null;
+}
+
+export interface TabletopPrepDto {
+  id: string;
+  notes: string | null;
+  checklist: ChecklistItem[];
+  creatureIds: string[];
+}
+
+export function toTabletopPrepDto(row: TabletopPrepRow): TabletopPrepDto {
+  return {
+    id: row.id,
+    notes: row.notes,
+    checklist: Array.isArray(row.checklist) ? (row.checklist as ChecklistItem[]) : [],
+    creatureIds: Array.isArray(row.creature_ids) ? row.creature_ids : [],
+  };
 }
 
 export interface TabletopWithSnapshotRow extends TabletopRow {
@@ -72,6 +107,8 @@ export interface TabletopDto {
   name: string;
   revision: number;
   snapshotUpdatedAt: string | null;
+  deletedAt: string | null;
+  previousSnapshotAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,6 +120,8 @@ export function toTabletopDto(row: TabletopRow): TabletopDto {
     name: row.name,
     revision: Number(row.revision),
     snapshotUpdatedAt: row.snapshot_updated_at,
+    deletedAt: row.deleted_at ?? null,
+    previousSnapshotAt: row.previous_snapshot_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -227,4 +266,43 @@ export interface SessionDto {
   expiresAt: number | null;
   tokenType: string;
   userId: string;
+}
+
+export interface CreatureRow {
+  id: string;
+  owner_id: string;
+  name: string;
+  system: string;
+  image_asset_id: string | null;
+  data: unknown;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreatureDto {
+  id: string;
+  name: string;
+  system: string;
+  imageAssetId: string | null;
+  data: Record<string, unknown>;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function toCreatureDto(row: CreatureRow): CreatureDto {
+  return {
+    id: row.id,
+    name: row.name,
+    system: row.system,
+    imageAssetId: row.image_asset_id,
+    data:
+      row.data && typeof row.data === "object" && !Array.isArray(row.data)
+        ? (row.data as Record<string, unknown>)
+        : {},
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }

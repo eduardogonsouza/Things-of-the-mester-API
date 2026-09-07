@@ -104,4 +104,57 @@ const current = unwrap(
       );
     },
   );
+
+  routes.post(
+    "/tabletops/:id/snapshot/undo",
+    { schema: { params: idParamsSchema }, preHandler: guard },
+    async (request, reply) => {
+      const { supabase } = authContext(request);
+      const { id } = request.params;
+
+      const stored = unwrapRequired(
+        await supabase
+          .from("tabletops")
+          .select("revision,previous_snapshot,previous_snapshot_at")
+          .eq("id", id)
+          .maybeSingle<{
+            revision: number;
+            previous_snapshot: unknown;
+            previous_snapshot_at: string | null;
+          }>(),
+        "Mesa",
+      );
+
+      if (!stored.previous_snapshot) {
+        throw notFound("Esta mesa nao tem uma versao anterior guardada.");
+      }
+
+      const now = new Date().toISOString();
+      const updated = unwrap(
+        await supabase
+          .from("tabletops")
+          .update({
+            snapshot: stored.previous_snapshot,
+            revision: Number(stored.revision) + 1,
+            snapshot_updated_at: now,
+            updated_at: now,
+          })
+          .eq("id", id)
+          .eq("revision", stored.revision)
+          .select(TABLETOP_COLUMNS)
+          .returns<TabletopRow[]>(),
+        "Mesa",
+      );
+
+      const row = updated?.[0];
+      if (!row) {
+        throw conflict(
+          "A mesa foi alterada em outra sessao. Recarregue antes de desfazer.",
+          { expectedRevision: Number(stored.revision) },
+        );
+      }
+
+      return reply.send(toTabletopDto(row));
+    },
+  );
 }

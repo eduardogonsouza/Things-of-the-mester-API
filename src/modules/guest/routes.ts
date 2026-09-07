@@ -9,7 +9,8 @@ import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
 
-const CAMPAIGN_COLUMNS = "id,owner_id,name,description,created_at,updated_at";
+const CAMPAIGN_COLUMNS =
+  "id,owner_id,name,description,deleted_at,created_at,updated_at";
 
 const snapshotSchema = z
   .object({ version: z.union([z.literal(1), z.literal(2)]) })
@@ -63,6 +64,7 @@ const duplicate = unwrap(
               .from("campaigns")
               .select("id")
               .eq("name", campaign.name)
+              .is("deleted_at", null)
               .maybeSingle<{ id: string }>(),
             "Campanha",
           );
