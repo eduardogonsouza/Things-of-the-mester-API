@@ -34,21 +34,43 @@ export interface CampaignRow {
   updated_at: string;
 }
 
+export interface CampaignTabletopRow {
+  id: string;
+  snapshot_updated_at: string | null;
+}
+
+export interface CampaignWithTabletopRow extends CampaignRow {
+  tabletops?: CampaignTabletopRow[] | CampaignTabletopRow | null;
+}
+
 export interface CampaignDto {
   id: string;
   name: string;
   description: string | null;
   deletedAt: string | null;
+  tabletopId: string | null;
+  tabletopUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export function toCampaignDto(row: CampaignRow): CampaignDto {
+function firstTabletop(
+  value: CampaignWithTabletopRow["tabletops"],
+): CampaignTabletopRow | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+export function toCampaignDto(row: CampaignWithTabletopRow): CampaignDto {
+  const tabletop = firstTabletop(row.tabletops);
+
   return {
     id: row.id,
     name: row.name,
     description: row.description,
     deletedAt: row.deleted_at ?? null,
+    tabletopId: tabletop ? tabletop.id : null,
+    tabletopUpdatedAt: tabletop ? tabletop.snapshot_updated_at : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -66,35 +88,6 @@ export interface TabletopRow {
   previous_revision: number | null;
   created_at: string;
   updated_at: string;
-}
-
-export interface ChecklistItem {
-  id: string;
-  label: string;
-  done: boolean;
-}
-
-export interface TabletopPrepRow {
-  id: string;
-  notes: string | null;
-  checklist: unknown;
-  creature_ids: string[] | null;
-}
-
-export interface TabletopPrepDto {
-  id: string;
-  notes: string | null;
-  checklist: ChecklistItem[];
-  creatureIds: string[];
-}
-
-export function toTabletopPrepDto(row: TabletopPrepRow): TabletopPrepDto {
-  return {
-    id: row.id,
-    notes: row.notes,
-    checklist: Array.isArray(row.checklist) ? (row.checklist as ChecklistItem[]) : [],
-    creatureIds: Array.isArray(row.creature_ids) ? row.creature_ids : [],
-  };
 }
 
 export interface TabletopWithSnapshotRow extends TabletopRow {
@@ -119,7 +112,7 @@ export function toTabletopDto(row: TabletopRow): TabletopDto {
     campaignId: row.campaign_id,
     name: row.name,
     revision: Number(row.revision),
-    snapshotUpdatedAt: row.snapshot_updated_at,
+    snapshotUpdatedAt: row.snapshot_updated_at ?? null,
     deletedAt: row.deleted_at ?? null,
     previousSnapshotAt: row.previous_snapshot_at ?? null,
     createdAt: row.created_at,
@@ -304,5 +297,96 @@ export function toCreatureDto(row: CreatureRow): CreatureDto {
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export interface CharacterRow {
+  id: string;
+  owner_id: string;
+  campaign_id: string | null;
+  name: string;
+  player_name: string | null;
+  system: string;
+  image_asset_id: string | null;
+  revision: number;
+  data: unknown;
+  notes: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterDto {
+  id: string;
+  campaignId: string | null;
+  name: string;
+  playerName: string | null;
+  system: string;
+  imageAssetId: string | null;
+  revision: number;
+  data: Record<string, unknown>;
+  notes: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function toCharacterDto(row: CharacterRow): CharacterDto {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    name: row.name,
+    playerName: row.player_name,
+    system: row.system,
+    imageAssetId: row.image_asset_id,
+    revision: Number(row.revision),
+    data:
+      row.data && typeof row.data === "object" && !Array.isArray(row.data)
+        ? (row.data as Record<string, unknown>)
+        : {},
+    notes: row.notes,
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface CatalogEntryRow {
+  id: string;
+  kind: string;
+  slug: string;
+  name: string;
+  source: string;
+  owner_id: string | null;
+  campaign_id: string | null;
+  data: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CatalogEntryDto {
+  id: string;
+  kind: string;
+  slug: string;
+  name: string;
+  source: string;
+  ownerId: string | null;
+  campaignId: string | null;
+  data: Record<string, unknown>;
+}
+
+export function toCatalogEntryDto(row: CatalogEntryRow): CatalogEntryDto {
+  return {
+    id: row.id,
+    kind: row.kind,
+    slug: row.slug,
+    name: row.name,
+    source: row.source,
+    ownerId: row.owner_id,
+    campaignId: row.campaign_id,
+    data:
+      row.data && typeof row.data === "object" && !Array.isArray(row.data)
+        ? (row.data as Record<string, unknown>)
+        : {},
   };
 }
