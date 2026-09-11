@@ -127,6 +127,11 @@ Todas as rotas de dados exigem `Authorization: Bearer <access_token>`.
 | POST | `/assets/sign` | sessão | Assina várias imagens de uma vez. |
 | DELETE | `/assets/:id` | sessão | Remove imagem do Storage e do banco. |
 | POST | `/guest/upload-campaign` | sessão | Sobe uma campanha inteira do modo convidado. |
+| GET | `/campaigns/:id/invites` | sessão (mestre) | Convites pendentes que ainda não expiraram. |
+| POST | `/campaigns/:id/invites` | sessão (mestre) | Gera um link de convite de uso único que vale sete dias. Com `email`, só essa conta aceita e o convite pendente anterior do mesmo e-mail é cancelado. O `token` só aparece nesta resposta. |
+| DELETE | `/invites/:inviteId` | sessão (mestre) | Cancela um convite pendente. |
+| GET | `/invites/:token` | — | Prévia pública: nome da campanha, quem convidou, validade e e-mail mascarado. Limite de 30 requisições por minuto. |
+| POST | `/invites/:token/accept` | sessão | Aceita o convite. Quem já participa recebe `alreadyMember: true` sem gastar o link. |
 
 ### Sincronização de snapshot
 
