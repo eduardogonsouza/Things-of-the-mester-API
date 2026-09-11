@@ -7,6 +7,7 @@ import { conflict } from "../../shared/errors.js";
 import { runIdempotent } from "../../shared/idempotency.js";
 import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
+import { joinAsMaster } from "../members/access.js";
 import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
 
 const CAMPAIGN_COLUMNS =
@@ -30,7 +31,7 @@ const uploadCampaignBodySchema = z.object({
         snapshot: snapshotSchema,
       }),
     )
-    .max(200),
+    .length(1),
 });
 
 const headersSchema = z.object({
@@ -88,6 +89,8 @@ const duplicate = unwrap(
               .maybeSingle<CampaignRow>(),
             "Campanha",
           );
+
+          await joinAsMaster(supabase, campaignRow.id, userId);
 
           const now = new Date().toISOString();
           const created: { localId: string | null; id: string; name: string }[] = [];

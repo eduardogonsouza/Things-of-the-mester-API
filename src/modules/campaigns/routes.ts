@@ -1,13 +1,26 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { toCampaignDto, type CampaignRow } from "../../shared/contracts.js";
+import {
+  toCampaignDto,
+  toTabletopDto,
+  type CampaignRow,
+  type CampaignWithTabletopRow,
+  type TabletopRow,
+} from "../../shared/contracts.js";
+import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
+import { joinAsMaster } from "../members/access.js";
 import { unwrap, unwrapList, unwrapRequired } from "../../shared/db.js";
 import { notFound } from "../../shared/errors.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 
 const CAMPAIGN_COLUMNS =
   "id,owner_id,name,description,deleted_at,created_at,updated_at";
+
+const CAMPAIGN_WITH_TABLETOP =
+  `${CAMPAIGN_COLUMNS},tabletops(id,snapshot_updated_at)`;
+
+const DEFAULT_TABLETOP_NAME = "Mesa principal";
 
 const listQuerySchema = z.object({
   trash: z.coerce.boolean().optional(),
@@ -47,13 +60,16 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       const { supabase } = authContext(request);
       const trash = request.query.trash === true;
 
-      const query = supabase.from("campaigns").select(CAMPAIGN_COLUMNS);
+      const query = supabase
+        .from("campaigns")
+        .select(CAMPAIGN_WITH_TABLETOP)
+        .is("tabletops.deleted_at", null);
 
       const rows = unwrapList(
         await (trash
           ? query.not("deleted_at", "is", null).order("deleted_at", { ascending: false })
           : query.is("deleted_at", null).order("updated_at", { ascending: false })
-        ).returns<CampaignRow[]>(),
+        ).returns<CampaignWithTabletopRow[]>(),
         "Campanhas",
       );
 
@@ -70,9 +86,10 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       const row = unwrapRequired(
         await supabase
           .from("campaigns")
-          .select(CAMPAIGN_COLUMNS)
+          .select(CAMPAIGN_WITH_TABLETOP)
           .eq("id", request.params.id)
-          .maybeSingle<CampaignRow>(),
+          .is("tabletops.deleted_at", null)
+          .maybeSingle<CampaignWithTabletopRow>(),
         "Campanha",
       );
 
@@ -101,7 +118,31 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
         "Campanha",
       );
 
-      return reply.status(201).send(toCampaignDto(row));
+      await joinAsMaster(supabase, row.id, userId);
+
+      let tabletop: TabletopRow;
+      try {
+        tabletop = unwrapRequired(
+          await supabase
+            .from("tabletops")
+            .insert({
+              campaign_id: row.id,
+              owner_id: userId,
+              name: DEFAULT_TABLETOP_NAME,
+            })
+            .select(TABLETOP_COLUMNS)
+            .maybeSingle<TabletopRow>(),
+          "Mesa",
+        );
+      } catch (error) {
+        await supabase.from("campaigns").delete().eq("id", row.id);
+        throw error;
+      }
+
+      return reply.status(201).send({
+        ...toCampaignDto({ ...row, tabletops: [tabletop] }),
+        tabletop: toTabletopDto(tabletop),
+      });
     },
   );
 
@@ -124,8 +165,8 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
             updated_at: new Date().toISOString(),
           })
           .eq("id", request.params.id)
-          .select(CAMPAIGN_COLUMNS)
-          .maybeSingle<CampaignRow>(),
+          .select(CAMPAIGN_WITH_TABLETOP)
+          .maybeSingle<CampaignWithTabletopRow>(),
         "Campanha",
       );
 
@@ -145,8 +186,8 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
           .update({ deleted_at: null, updated_at: new Date().toISOString() })
           .eq("id", request.params.id)
           .not("deleted_at", "is", null)
-          .select(CAMPAIGN_COLUMNS)
-          .maybeSingle<CampaignRow>(),
+          .select(CAMPAIGN_WITH_TABLETOP)
+          .maybeSingle<CampaignWithTabletopRow>(),
         "Campanha",
       );
 
