@@ -25,8 +25,23 @@ export function translateDbError(error: PostgrestError, subject: string): AppErr
       return forbidden();
     case "PGRST116":
       return notFound();
+    case "42P01":
+    case "42703":
+    case "PGRST205":
+      return upstreamFailure("Servico indisponivel no momento.", {
+        subject,
+        reason: "schema_mismatch",
+        hint: "Uma migration pendente pode nao ter sido aplicada no banco.",
+        pgCode: error.code,
+        pgMessage: error.message,
+      });
     default:
-      return upstreamFailure();
+      return upstreamFailure("Servico indisponivel no momento.", {
+        subject,
+        pgCode: error.code,
+        pgMessage: error.message,
+        pgDetails: error.details,
+      });
   }
 }
 

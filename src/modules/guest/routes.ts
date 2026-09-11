@@ -7,9 +7,11 @@ import { conflict } from "../../shared/errors.js";
 import { runIdempotent } from "../../shared/idempotency.js";
 import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
+import { joinAsMaster } from "../members/access.js";
 import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
 
-const CAMPAIGN_COLUMNS = "id,owner_id,name,description,created_at,updated_at";
+const CAMPAIGN_COLUMNS =
+  "id,owner_id,name,description,deleted_at,created_at,updated_at";
 
 const snapshotSchema = z
   .object({ version: z.union([z.literal(1), z.literal(2)]) })
@@ -29,7 +31,7 @@ const uploadCampaignBodySchema = z.object({
         snapshot: snapshotSchema,
       }),
     )
-    .max(200),
+    .length(1),
 });
 
 const headersSchema = z.object({
@@ -38,7 +40,7 @@ const headersSchema = z.object({
 
 export async function guestRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal1");
+  const guard = requireAuth();
 
 routes.post(
     "/guest/upload-campaign",
@@ -63,6 +65,7 @@ const duplicate = unwrap(
               .from("campaigns")
               .select("id")
               .eq("name", campaign.name)
+              .is("deleted_at", null)
               .maybeSingle<{ id: string }>(),
             "Campanha",
           );
@@ -86,6 +89,8 @@ const duplicate = unwrap(
               .maybeSingle<CampaignRow>(),
             "Campanha",
           );
+
+          await joinAsMaster(supabase, campaignRow.id, userId);
 
           const now = new Date().toISOString();
           const created: { localId: string | null; id: string; name: string }[] = [];

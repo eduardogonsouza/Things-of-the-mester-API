@@ -10,6 +10,7 @@ import { unwrap, unwrapRequired } from "../../shared/db.js";
 import { conflict, notFound } from "../../shared/errors.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
+import { assertCampaignMaster } from "../members/access.js";
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -25,7 +26,7 @@ const putSnapshotBodySchema = z.object({
 
 export async function syncRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireAuth("aal1");
+  const guard = requireAuth();
 
   routes.get(
     "/tabletops/:id/snapshot",
@@ -41,6 +42,8 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
           .maybeSingle<TabletopWithSnapshotRow>(),
         "Mesa",
       );
+
+      await assertCampaignMaster(supabase, row.campaign_id);
 
       return reply.send({
         ...toTabletopDto(row),
@@ -102,6 +105,59 @@ const current = unwrap(
           currentRevision: Number(current.revision),
         },
       );
+    },
+  );
+
+  routes.post(
+    "/tabletops/:id/snapshot/undo",
+    { schema: { params: idParamsSchema }, preHandler: guard },
+    async (request, reply) => {
+      const { supabase } = authContext(request);
+      const { id } = request.params;
+
+      const stored = unwrapRequired(
+        await supabase
+          .from("tabletops")
+          .select("revision,previous_snapshot,previous_snapshot_at")
+          .eq("id", id)
+          .maybeSingle<{
+            revision: number;
+            previous_snapshot: unknown;
+            previous_snapshot_at: string | null;
+          }>(),
+        "Mesa",
+      );
+
+      if (!stored.previous_snapshot) {
+        throw notFound("Esta mesa nao tem uma versao anterior guardada.");
+      }
+
+      const now = new Date().toISOString();
+      const updated = unwrap(
+        await supabase
+          .from("tabletops")
+          .update({
+            snapshot: stored.previous_snapshot,
+            revision: Number(stored.revision) + 1,
+            snapshot_updated_at: now,
+            updated_at: now,
+          })
+          .eq("id", id)
+          .eq("revision", stored.revision)
+          .select(TABLETOP_COLUMNS)
+          .returns<TabletopRow[]>(),
+        "Mesa",
+      );
+
+      const row = updated?.[0];
+      if (!row) {
+        throw conflict(
+          "A mesa foi alterada em outra sessao. Recarregue antes de desfazer.",
+          { expectedRevision: Number(stored.revision) },
+        );
+      }
+
+      return reply.send(toTabletopDto(row));
     },
   );
 }

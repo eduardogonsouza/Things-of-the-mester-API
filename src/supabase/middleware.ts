@@ -1,15 +1,12 @@
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { env } from "../config.js";
 import {
-  mfaRequired,
   reauthenticationRequired,
   unauthorized,
   upstreamFailure,
 } from "../shared/errors.js";
 import { createAdminClient, createUserClient } from "./client.js";
-
-export type AssuranceLevel = "aal1" | "aal2";
 
 export interface AuthenticationMethod {
   method: string;
@@ -18,7 +15,6 @@ export interface AuthenticationMethod {
 
 export interface AuthTokenClaims {
   subject: string;
-  assuranceLevel: AssuranceLevel;
   expiresAt: number;
   issuedAt: number;
   sessionId: string | null;
@@ -29,11 +25,9 @@ export interface AuthContext {
   userId: string;
   email: string | null;
   accessToken: string;
-  aal: AssuranceLevel;
   sessionId: string | null;
   authenticatedAt: number | null;
   authenticationMethods: AuthenticationMethod[];
-  hasVerifiedMfa: boolean;
   supabase: SupabaseClient;
 }
 
@@ -44,7 +38,6 @@ declare module "fastify" {
 }
 
 interface SupabaseJwtClaims {
-  aal?: unknown;
   amr?: unknown;
   aud?: unknown;
   exp?: unknown;
@@ -140,7 +133,6 @@ export function parseAccessTokenClaims(
   if (
     typeof claims.sub !== "string" ||
     !UUID_PATTERN.test(claims.sub) ||
-    (claims.aal !== "aal1" && claims.aal !== "aal2") ||
     claims.role !== "authenticated" ||
     !hasAuthenticatedAudience(claims.aud) ||
     typeof claims.exp !== "number" ||
@@ -179,7 +171,6 @@ export function parseAccessTokenClaims(
 
   return {
     subject: claims.sub,
-    assuranceLevel: claims.aal,
     expiresAt: claims.exp,
     issuedAt: claims.iat,
     sessionId,
@@ -192,12 +183,6 @@ function latestAuthenticationTimestamp(
 ): number | null {
   if (methods.length === 0) return null;
   return Math.max(...methods.map((method) => method.timestamp));
-}
-
-export function hasVerifiedMfaFactor(user: User): boolean {
-  return (
-    user.factors?.some((factor) => factor.status === "verified") ?? false
-  );
 }
 
 function readBearerToken(request: FastifyRequest): string {
@@ -217,7 +202,7 @@ function isUpstreamAuthFailure(error: { status?: number } | null): boolean {
   return typeof error?.status === "number" && error.status >= 500;
 }
 
-export function requireAuth(minimumAal: AssuranceLevel = "aal1") {
+export function requireAuth() {
   return async function authGuard(
     request: FastifyRequest,
     _reply: FastifyReply,
@@ -247,25 +232,15 @@ export function requireAuth(minimumAal: AssuranceLevel = "aal1") {
       throw unauthorized("Sessao invalida ou expirada.");
     }
 
-    const hasVerifiedMfa = hasVerifiedMfaFactor(result.data.user);
-    if (
-      (minimumAal === "aal2" || hasVerifiedMfa) &&
-      claims.assuranceLevel !== "aal2"
-    ) {
-      throw mfaRequired();
-    }
-
     request.auth = {
       userId: result.data.user.id,
       email: result.data.user.email ?? null,
       accessToken,
-      aal: claims.assuranceLevel,
       sessionId: claims.sessionId,
       authenticatedAt: latestAuthenticationTimestamp(
         claims.authenticationMethods,
       ),
       authenticationMethods: claims.authenticationMethods,
-      hasVerifiedMfa,
       supabase: createUserClient(accessToken),
     };
   };

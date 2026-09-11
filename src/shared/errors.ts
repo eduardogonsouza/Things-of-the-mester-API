@@ -6,18 +6,21 @@ export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;
   readonly details: unknown;
+  readonly diagnostic: unknown;
 
   constructor(
     statusCode: number,
     code: string,
     message: string,
     details?: unknown,
+    diagnostic?: unknown,
   ) {
     super(message);
     this.name = "AppError";
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -29,13 +32,6 @@ export const unauthorized = (message = "Autenticacao necessaria.") =>
 
 export const forbidden = (message = "Acesso negado.") =>
   new AppError(403, "forbidden", message);
-
-export const mfaRequired = () =>
-  new AppError(
-    403,
-    "mfa_required",
-    "Conclua a verificacao em duas etapas para continuar.",
-  );
 
 export const reauthenticationRequired = () =>
   new AppError(
@@ -56,8 +52,10 @@ export const payloadTooLarge = (message: string) =>
 export const unprocessable = (message: string, details?: unknown) =>
   new AppError(422, "unprocessable_entity", message, details);
 
-export const upstreamFailure = (message = "Servico indisponivel no momento.") =>
-  new AppError(502, "upstream_failure", message);
+export const upstreamFailure = (
+  message = "Servico indisponivel no momento.",
+  diagnostic?: unknown,
+) => new AppError(502, "upstream_failure", message, undefined, diagnostic);
 
 interface ErrorBody {
   error: {
@@ -80,7 +78,10 @@ export function errorHandler(
 ): void {
   if (error instanceof AppError) {
     if (error.statusCode >= 500) {
-      request.log.error({ err: error }, error.message);
+      request.log.error(
+        { err: error, diagnostic: error.diagnostic },
+        error.message,
+      );
     } else {
       request.log.info({ code: error.code }, error.message);
     }
