@@ -10,6 +10,10 @@ import { env, isProduction } from "./config.js";
 import { assetRoutes } from "./modules/assets/routes.js";
 import { campaignRoutes } from "./modules/campaigns/routes.js";
 import { guestRoutes } from "./modules/guest/routes.js";
+import { catalogRoutes } from "./modules/catalog/routes.js";
+import { characterRoutes } from "./modules/characters/routes.js";
+import { inviteRoutes } from "./modules/members/invites.js";
+import { memberRoutes } from "./modules/members/routes.js";
 import { bestiaryRoutes } from "./modules/bestiary/routes.js";
 import { libraryRoutes } from "./modules/library/routes.js";
 import { profileRoutes } from "./modules/profile/routes.js";
@@ -105,6 +109,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(syncRoutes);
   await app.register(libraryRoutes);
   await app.register(bestiaryRoutes);
+  await app.register(characterRoutes);
+  await app.register(memberRoutes);
+  await app.register(inviteRoutes);
+  await app.register(catalogRoutes);
   await app.register(assetRoutes);
   await app.register(guestRoutes);
 
