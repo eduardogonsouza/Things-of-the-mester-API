@@ -13,6 +13,7 @@ import {
 } from "../../shared/errors.js";
 import { createAdminClient } from "../../supabase/client.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
+import { assertCampaignMember } from "../members/access.js";
 import {
   assertSupportedImage,
   buildStoragePath,
@@ -32,6 +33,35 @@ const idParamsSchema = z.object({ id: z.string().uuid() });
 const signAssetsBodySchema = z.object({
   assetIds: z.array(z.string().uuid()).min(1).max(500),
 });
+
+const ASSET_REFERENCE = /^asset:\/\/([0-9a-f-]{36})$/i;
+
+function collectAssetIds(snapshot: unknown): Set<string> {
+  const found = new Set<string>();
+  const queue: unknown[] = [snapshot];
+
+  while (queue.length > 0) {
+    const current = queue.pop();
+
+    if (typeof current === "string") {
+      const match = ASSET_REFERENCE.exec(current);
+      const id = match?.[1];
+      if (id) found.add(id.toLowerCase());
+      continue;
+    }
+
+    if (Array.isArray(current)) {
+      queue.push(...current);
+      continue;
+    }
+
+    if (current !== null && typeof current === "object") {
+      queue.push(...Object.values(current as Record<string, unknown>));
+    }
+  }
+
+  return found;
+}
 
 export async function assetRoutes(app: FastifyInstance): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -172,6 +202,59 @@ routes.post(
         assets: rows.map((row) =>
           toAssetDto(row, signed.get(row.storage_path)),
         ),
+        expiresInSeconds: SIGNED_URL_TTL_SECONDS,
+      });
+    },
+  );
+
+  routes.post(
+    "/tabletops/:id/assets/sign",
+    {
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        body: signAssetsBodySchema,
+      },
+      preHandler: guard,
+    },
+    async (request, reply) => {
+      const { supabase } = authContext(request);
+
+      const tabletop = unwrapRequired(
+        await supabase
+          .from("tabletops")
+          .select("campaign_id,snapshot")
+          .eq("id", request.params.id)
+          .maybeSingle<{ campaign_id: string; snapshot: unknown }>(),
+        "Mesa",
+      );
+
+      await assertCampaignMember(supabase, tabletop.campaign_id);
+
+      const referenced = collectAssetIds(tabletop.snapshot);
+      const allowed = request.body.assetIds.filter((id) => referenced.has(id));
+
+      if (allowed.length === 0) {
+        return reply.send({ assets: [], expiresInSeconds: SIGNED_URL_TTL_SECONDS });
+      }
+
+      const admin = createAdminClient();
+      const rows = unwrapList(
+        await admin
+          .from("assets")
+          .select(ASSET_COLUMNS)
+          .in("id", allowed)
+          .returns<AssetRow[]>(),
+        "Imagens",
+      );
+
+      const signed = await createSignedUrls(
+        admin,
+        rows.map((row) => row.storage_path),
+        SIGNED_URL_TTL_SECONDS,
+      );
+
+      return reply.send({
+        assets: rows.map((row) => toAssetDto(row, signed.get(row.storage_path))),
         expiresInSeconds: SIGNED_URL_TTL_SECONDS,
       });
     },

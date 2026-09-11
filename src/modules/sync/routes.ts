@@ -10,6 +10,7 @@ import { unwrap, unwrapRequired } from "../../shared/db.js";
 import { conflict, notFound } from "../../shared/errors.js";
 import { authContext, requireAuth } from "../../supabase/middleware.js";
 import { TABLETOP_COLUMNS } from "../tabletops/routes.js";
+import { assertCampaignMaster } from "../members/access.js";
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -41,6 +42,8 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
           .maybeSingle<TabletopWithSnapshotRow>(),
         "Mesa",
       );
+
+      await assertCampaignMaster(supabase, row.campaign_id);
 
       return reply.send({
         ...toTabletopDto(row),
